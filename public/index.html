@@ -2,67 +2,112 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0A08">
   <title>Gravis</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f2b441'/%3E%3Cellipse cx='16' cy='16' rx='14' ry='5' fill='none' stroke='%23f2b441' stroke-width='2' transform='rotate(-25 16 16)'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
+<body data-view="mission">
   <header class="top">
-    <div class="brand"><span class="logo" aria-hidden="true"></span>Gravis</div>
-    <nav class="tabs" aria-label="Tampilan">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="5" fill="#F2B441"/><ellipse cx="13" cy="13" rx="11.5" ry="4.2" fill="none" stroke="#F2B441" stroke-width="1.4" transform="rotate(-24 13 13)"/></svg>
+      Gravis
+    </div>
+    <nav class="seg" aria-label="Tampilan">
+      <button data-action="view" data-view="mission" class="tab">Mission <span id="run-badge" class="badge" hidden></span></button>
       <button data-action="view" data-view="editor" class="tab">Editor</button>
-      <button data-action="view" data-view="mission" class="tab">Mission Control <span id="run-badge" class="badge" hidden></span></button>
     </nav>
-    <div class="spacer"></div>
-    <span id="provider-pill" class="pill"></span>
-    <button data-action="open-settings" class="ghost">Pengaturan</button>
+    <form id="launch-form" class="launch">
+      <label for="task" class="sr">Tugas untuk agen baru</label>
+      <svg class="launch-ic" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+      <input id="task" autocomplete="off" placeholder="Kirim agen, mis. &ldquo;Buat landing page kopi dengan mode gelap&rdquo;">
+      <kbd class="kbd" aria-hidden="true">Ctrl K</kbd>
+      <button type="submit" class="primary">Luncurkan</button>
+    </form>
+    <span id="provider-pill" class="provider"></span>
+    <button data-action="open-settings" class="ghost settings-btn" aria-label="Pengaturan">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      <span class="settings-txt">Pengaturan</span>
+    </button>
   </header>
 
-  <section id="view-editor" class="view editor">
-    <aside class="files" aria-label="File proyek">
-      <div class="panel-head"><span>File</span><button data-action="new-file" class="icon" title="File baru" aria-label="File baru">+</button></div>
-      <ul id="file-list"></ul>
+  <main id="view-mission" class="view mission">
+    <section class="orbit-col" aria-label="Peta orbit">
+      <div class="orbit-head">
+        <h1>Proyek <span id="project-name" class="acc"></span></h1>
+        <p id="orbit-sum" class="muted"></p>
+      </div>
+      <div id="orbit" class="orbit"></div>
+      <div id="stats" class="stats"></div>
+      <div id="agent-list" class="agent-list" aria-label="Daftar agen"></div>
+    </section>
+
+    <aside class="detail-col" aria-label="Detail agen">
+      <div id="agent-detail" class="detail" hidden>
+        <div class="detail-head">
+          <div class="dh-top">
+            <h2><span id="d-name"></span> <span id="d-status" class="status"></span></h2>
+            <div class="detail-actions" id="d-actions"></div>
+          </div>
+          <p id="d-task" class="muted"></p>
+          <p id="d-held" class="held" hidden></p>
+          <div id="d-artifacts" class="artifacts"></div>
+        </div>
+        <div id="d-artifact-view" class="doc" hidden></div>
+        <ol id="d-log" class="flight" aria-live="polite" aria-label="Log penerbangan"></ol>
+        <form id="followup-form" class="followup">
+          <label for="followup" class="sr">Pesan lanjutan</label>
+          <input id="followup" type="text" autocomplete="off">
+          <button type="submit" class="light">Kirim</button>
+        </form>
+      </div>
+      <div id="empty-detail" class="empty">
+        <svg width="56" height="56" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="4" fill="#3A352D"/><ellipse cx="13" cy="13" rx="11.5" ry="4.2" fill="none" stroke="#3A352D" stroke-width="1" transform="rotate(-24 13 13)"/></svg>
+        <p>Pilih satelit di peta, atau kirim agen baru lewat kolom perintah di atas.</p>
+      </div>
     </aside>
-    <div class="code">
-      <div class="panel-head"><span id="file-title">-</span><span id="save-note" class="muted"></span></div>
+  </main>
+
+  <main id="view-editor" class="view editor" hidden>
+    <nav class="files card" aria-label="File proyek">
+      <div class="files-head">
+        <span id="files-title">File</span>
+        <button data-action="new-file" class="icon" aria-label="File baru">+</button>
+      </div>
+      <ul id="file-list"></ul>
+      <p class="files-note">File berlabel nama sedang dipegang agen. Kamu tetap bisa mengetik kapan saja.</p>
+    </nav>
+    <section class="code card" aria-label="Kode">
+      <div class="code-head"><span id="file-title">-</span><span id="file-held" class="file-held"></span><span id="save-note" class="muted"></span></div>
       <div class="codewrap">
         <pre id="gutter" aria-hidden="true"></pre>
         <textarea id="code" spellcheck="false" autocomplete="off" aria-label="Isi file"></textarea>
       </div>
-    </div>
-    <div class="preview">
-      <div class="panel-head"><span>Pratinjau</span><button data-action="reload-preview" class="icon" title="Muat ulang" aria-label="Muat ulang pratinjau">&#8635;</button></div>
-      <iframe id="preview-frame" title="Pratinjau" sandbox="allow-scripts allow-forms allow-modals"></iframe>
-    </div>
-  </section>
-
-  <section id="view-mission" class="view mission" hidden>
-    <form id="launch-form" class="launch">
-      <label for="task" class="sr">Tugas untuk agen baru</label>
-      <textarea id="task" rows="2" placeholder="Tugas untuk agen baru, mis. Buat halaman portofolio dengan tiga bagian dan mode gelap"></textarea>
-      <button type="submit" class="primary">Luncurkan agen</button>
-    </form>
-    <div class="mission-body">
-      <div id="agent-list" class="agent-list" aria-label="Daftar agen"></div>
-      <div id="agent-detail" class="detail" hidden>
-        <div class="detail-head">
-          <div><h2 id="d-name"></h2><p id="d-task" class="muted"></p></div>
-          <div class="detail-actions" id="d-actions"></div>
+    </section>
+    <section class="preview" aria-label="Pratinjau">
+      <div class="preview-head">
+        <span class="ph-title">Pratinjau</span>
+        <div class="device" role="group" aria-label="Ukuran pratinjau">
+          <button data-action="device" data-device="laptop" aria-pressed="true">Laptop</button>
+          <button data-action="device" data-device="hp" aria-pressed="false">HP</button>
         </div>
-        <p id="d-held" class="muted held" hidden></p>
-        <div id="d-artifacts" class="artifacts"></div>
-        <div id="d-artifact-view" class="doc" hidden></div>
-        <div id="d-log" class="log" aria-live="polite"></div>
-        <form id="followup-form" class="followup">
-          <label for="followup" class="sr">Pesan lanjutan</label>
-          <input id="followup" type="text" placeholder="Pesan lanjutan untuk agen ini" autocomplete="off">
-          <button type="submit">Kirim</button>
-        </form>
+        <button data-action="reload-preview" class="icon" aria-label="Muat ulang pratinjau">&#8635;</button>
       </div>
-      <div id="empty-detail" class="empty">Pilih agen di kiri, atau luncurkan yang baru.</div>
-    </div>
-  </section>
+      <div id="preview-stage" class="stage" data-device="laptop">
+        <iframe id="preview-frame" title="Pratinjau" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Tampilan (HP)">
+    <button data-action="view" data-view="mission" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-24 12 12)"/></svg>Mission</button>
+    <button data-action="view" data-view="editor" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg>Editor</button>
+    <button data-action="view" data-view="preview" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>Pratinjau</button>
+  </nav>
 
   <dialog id="settings">
     <form method="dialog" id="settings-form">

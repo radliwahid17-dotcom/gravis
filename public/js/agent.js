@@ -7,6 +7,8 @@ import { releaseAll } from './locks.js';
 const MAX_STEPS = 24;
 const MAX_RESULT_CHARS = 8000;
 const running = new Map();
+// Nama bintang untuk agen, supaya gampang dibedakan di peta orbit.
+const NAMES = ['Atlas', 'Vega', 'Lyra', 'Orion', 'Nova', 'Rigel', 'Altair', 'Sirius', 'Deneb', 'Mira', 'Castor', 'Pollux'];
 
 const SYSTEM = `Kamu adalah agen pengembang di Gravis, platform pembuatan web. Kamu bekerja pada proyek web statis (HTML, CSS, JavaScript tanpa build) yang tersimpan sebagai file di browser pengguna.
 
@@ -30,9 +32,11 @@ export function log(agent, kind, text) {
 
 export function createAgent(task) {
   const n = state.agents.length + 1;
+  const base = NAMES[(n - 1) % NAMES.length];
+  const round = Math.ceil(n / NAMES.length);
   const agent = {
     id: nextId('agent'),
-    name: `Agen ${n}`,
+    name: round > 1 ? `${base} ${round}` : base,
     task: task.trim(),
     status: 'idle',
     messages: [{ role: 'user', content: task.trim() }],

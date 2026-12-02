@@ -3,7 +3,7 @@
 Platform pengembangan berbasis agen, terinspirasi Google Antigravity. Satu tempat untuk menulis kode sendiri **dan** menyerahkan tugas ke beberapa agen AI yang bekerja paralel.
 
 - **Editor + pratinjau langsung**: edit file proyek, hasilnya langsung tampil.
-- **Mission Control**: luncurkan beberapa agen sekaligus, pantau langkahnya, baca artifact (rencana dan ringkasan), kirim pesan lanjutan atau hentikan.
+- **Mission Control (peta orbit)**: tiap agen tampil sebagai satelit yang mengorbit proyek; garis terang di orbit menandai file yang dipegangnya. Luncurkan beberapa agen sekaligus, pantau langkahnya, baca artifact (rencana dan ringkasan), kirim pesan lanjutan atau hentikan.
 - **Agen tidak saling menimpa**: agen yang mengubah sebuah file memegangnya sampai selesai. Agen lain menunggu, lalu diberi tahu untuk mengerjakan bagian lain bila terlalu lama. File yang sedang dipegang ditandai di daftar file.
 - **Agen memakai alat sungguhan**: baca/tulis/edit file, jalankan JavaScript di sandbox, dan `check_preview` yang memuat halaman lalu melaporkan galat. Agen memverifikasi kerjanya sendiri.
 - **Banyak penyedia model**: Anthropic, OpenAI, Google Gemini, OpenRouter, plus mode Tiruan untuk mencoba tanpa kunci.
@@ -41,6 +41,7 @@ public/            antarmuka (index.html, styles.css, js/)
   js/agent.js      loop agen: panggil model, jalankan alat, ulangi
   js/tools.js      alat agen (file, run_js, check_preview, artifact)
   js/locks.js      kepemilikan file antar-agen
+  js/orbit.js      peta orbit di Mission Control
   js/sandbox.js    Worker dan iframe tersekat untuk menjalankan kode
 api/chat.js        satu giliran model, diterjemahkan ke tiap penyedia
 api/sync.js        simpan/muat proyek di Supabase

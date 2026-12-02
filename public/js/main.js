@@ -4,6 +4,7 @@ import { createAgent, runAgent, followUp, stopAgent, isRunning, runningCount } f
 import { getConfig, pushProject, pullProject } from './api.js';
 import { onChange as onLockChange } from './locks.js';
 import { md, esc } from './md.js';
+import { renderOrbit, colorOf, initials, activity, humanTool } from './orbit.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUS_LABEL = { idle: 'siap', running: 'berjalan', done: 'selesai', error: 'galat', stopped: 'berhenti' };
@@ -15,35 +16,60 @@ const MODEL_HINTS = {
   mock: [],
 };
 
-let view = 'editor';
+let view = 'mission';
+let device = 'laptop';
 let config = { passcodeRequired: false, serverProviders: [], sync: false };
 let lastPreview = '';
 let previewTimer = null;
 let queued = false;
 let artifactOpen = null;
+const logSeen = new Map();
+const phone = matchMedia('(max-width: 760px)');
+const setPlaceholder = () => {
+  $('task').placeholder = phone.matches ? 'Tugas untuk agen baru…' : 'Kirim agen, mis. “Buat landing page kopi dengan mode gelap”';
+};
+phone.addEventListener('change', setPlaceholder);
+setPlaceholder();
 
 function setView(v) {
+  const prev = view;
   view = v;
-  $('view-editor').hidden = v !== 'editor';
-  $('view-mission').hidden = v !== 'mission';
+  const editorish = v === 'editor' || v === 'preview';
+  document.body.dataset.view = v;
+  $('view-editor').hidden = !editorish;
+  $('view-mission').hidden = editorish;
   document.querySelectorAll('.tab').forEach((b) => {
-    if (b.dataset.view === v) b.setAttribute('aria-current', 'page');
+    const on = b.dataset.view === v || (v === 'preview' && b.dataset.view === 'editor' && b.closest('.seg'));
+    if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  const shown = editorish ? $('view-editor') : $('view-mission');
+  if (prev !== v && !(prev !== 'mission' && editorish)) {
+    shown.classList.remove('enter');
+    void shown.offsetWidth;
+    shown.classList.add('enter');
+  }
   render();
 }
 
+const agentOf = (id) => state.agents.find((a) => a.id === id);
+
 /* ---------- Editor ---------- */
+function ownerChip(id) {
+  const a = agentOf(id);
+  if (!a) return '';
+  const c = colorOf(a, state.agents);
+  return `<span class="chip" style="background:${c.bg};color:${c.ink}">${esc(a.name)}</span>`;
+}
+
 function renderFiles() {
   const names = Object.keys(state.files).sort();
-  const owner = (n) => {
-    const id = (state.locks || {})[n];
-    return id ? state.agents.find((a) => a.id === id)?.name || id : null;
-  };
+  const locks = state.locks || {};
+  $('files-title').textContent = state.settings.projectId || 'File';
   $('file-list').innerHTML = names
     .map(
       (n) => `<li class="${n === state.openFile ? 'on' : ''}">
-        <button class="name" data-action="open-file" data-path="${esc(n)}" title="${owner(n) ? `${esc(n)} — dipegang ${esc(owner(n))}` : esc(n)}">${owner(n) ? '<span class="held-dot" aria-hidden="true"></span>' : ''}${esc(n)}</button>
+        <button class="name" data-action="open-file" data-path="${esc(n)}"><span class="fname">${esc(n)}</span>${locks[n] ? ownerChip(locks[n]) : ''}</button>
         <button class="del" data-action="delete-file" data-path="${esc(n)}" aria-label="Hapus ${esc(n)}">&times;</button>
       </li>`,
     )
@@ -62,6 +88,9 @@ function renderCode() {
     code.dataset.file = name || '';
   }
   updateGutter();
+  const holder = name && agentOf((state.locks || {})[name]);
+  $('file-held').textContent = holder ? `${holder.name} sedang memegang file ini` : '';
+  $('file-held').style.color = holder ? colorOf(holder, state.agents).bg : '';
   const err = getSaveError();
   $('save-note').textContent = err ? 'Gagal menyimpan lokal' : '';
 }
@@ -90,53 +119,110 @@ function schedulePreview(force = false) {
 }
 
 /* ---------- Mission control ---------- */
-function renderAgents() {
-  const list = $('agent-list');
-  if (!state.agents.length) {
-    list.innerHTML = '<p class="muted">Belum ada agen.</p>';
-  } else {
-    list.innerHTML = [...state.agents]
-      .reverse()
-      .map(
-        (a) => `<button class="agent" data-action="select-agent" data-id="${a.id}" aria-current="${a.id === state.selectedAgent}">
-          <div class="row1"><span class="dot ${a.status}" aria-hidden="true"></span>${esc(a.name)}<span class="muted" style="font-weight:400;margin-left:auto">${STATUS_LABEL[a.status] || a.status}</span></div>
-          <p class="task">${esc(a.task)}</p>
-          <div class="meta">${a.steps} langkah &middot; ${a.artifactIds.length} artifact</div>
-        </button>`,
-      )
-      .join('');
+function flightItems(agent) {
+  const items = [];
+  for (const l of agent.log) {
+    const prev = items[items.length - 1];
+    if (l.kind === 'tool') items.push({ kind: 'tool', title: humanTool(l.text), sub: l.text });
+    else if ((l.kind === 'result' || l.kind === 'error') && prev?.kind === 'tool' && !prev.done) {
+      prev.done = true;
+      if (l.kind === 'error') prev.kind = 'error';
+      const first = l.text.split('\n').find((x) => x.trim()) || '';
+      prev.sub += ` · ${first.length > 120 ? `${first.slice(0, 120)}…` : first}`;
+    } else if (l.kind === 'text') items.push({ kind: 'text', title: l.text });
+    else if (l.kind === 'user') items.push({ kind: 'user', title: l.text, sub: 'Pesan dari kamu' });
+    else if (l.kind === 'error') items.push({ kind: 'error', title: l.text });
+    else items.push({ kind: 'system', title: l.text });
   }
-  const agent = state.agents.find((a) => a.id === state.selectedAgent);
+  return items;
+}
+
+function renderAgents() {
+  const agents = state.agents;
+  const locks = state.locks || {};
+  const run = agents.filter((a) => isRunning(a.id));
+  const waiting = run.filter((a) => activity(a, true).startsWith('menunggu')).length;
+  $('project-name').textContent = state.settings.projectId || 'proyek-1';
+  $('orbit-sum').textContent = agents.length
+    ? `${run.length} bekerja · ${agents.length} agen di orbit${waiting ? ` · ${waiting} menunggu file` : ''}`
+    : 'Kirim agen pertama lewat kolom perintah.';
+
+  const focused = document.activeElement?.dataset?.sat;
+  renderOrbit($('orbit'), {
+    agents,
+    locks,
+    selected: state.selectedAgent,
+    isRunning,
+    fileCount: Object.keys(state.files).length,
+  });
+  if (focused) $('orbit').querySelector(`[data-sat="${focused}"]`)?.focus();
+
+  const steps = agents.reduce((n, a) => n + a.steps, 0);
+  const errs = agents.filter((a) => a.status === 'error').length;
+  $('stats').innerHTML = `
+    <div class="stat"><p>Sedang bekerja</p><strong>${run.length}</strong></div>
+    <div class="stat"><p>Langkah selesai</p><strong>${steps}</strong></div>
+    <div class="stat"><p>${errs ? 'Agen bergalat' : 'Artifact'}</p><strong class="${errs ? 'bad' : ''}">${errs || state.artifacts.length}</strong></div>`;
+
+  $('agent-list').innerHTML = [...agents]
+    .reverse()
+    .map((a) => {
+      const c = colorOf(a, agents);
+      const live = isRunning(a.id);
+      return `<button class="agent${live ? ' running' : ''}" data-action="select-agent" data-id="${a.id}" aria-current="${a.id === state.selectedAgent}">
+        <span class="av" style="background:${c.bg};color:${c.ink}">${esc(initials(a))}</span>
+        <span class="ag-txt"><span class="ag-name">${esc(a.name)}</span><span class="ag-task">${esc(a.task)}</span></span>
+        <span class="ag-meta">${esc(activity(a, live))}</span>
+      </button>`;
+    })
+    .join('');
+
+  const agent = agentOf(state.selectedAgent);
   $('agent-detail').hidden = !agent;
   $('empty-detail').hidden = Boolean(agent);
   if (!agent) return;
 
-  $('d-name').textContent = `${agent.name} · ${STATUS_LABEL[agent.status] || agent.status}`;
+  const live = isRunning(agent.id);
+  const c = colorOf(agent, agents);
+  $('d-name').textContent = agent.name;
+  $('d-status').textContent = live ? activity(agent, true) : STATUS_LABEL[agent.status] || agent.status;
+  $('d-status').className = `status ${live ? 'running' : agent.status}`;
+  $('d-status').style.setProperty('--c', c.bg);
   $('d-task').textContent = agent.task;
-  const run = isRunning(agent.id);
-  $('d-actions').innerHTML = run
-    ? '<button data-action="stop-agent">Hentikan</button>'
-    : '<button data-action="rerun-agent">Jalankan lagi</button>';
-  $('followup').disabled = run;
+  $('d-actions').innerHTML = live
+    ? '<button data-action="stop-agent" class="ghost">Hentikan</button>'
+    : '<button data-action="rerun-agent" class="ghost">Jalankan lagi</button>';
+  $('followup').disabled = live;
+  $('followup').placeholder = live ? `${agent.name} sedang bekerja…` : `Arahkan ${agent.name}, mis. “pakai foto biji kopi di hero”`;
 
-  const held = Object.entries(state.locks || {}).filter(([, id]) => id === agent.id).map(([p]) => p);
+  const held = Object.entries(locks).filter(([, id]) => id === agent.id).map(([p]) => p);
   $('d-held').hidden = !held.length;
-  $('d-held').textContent = held.length ? `Memegang: ${held.join(', ')}` : '';
+  $('d-held').innerHTML = held.length ? `Memegang <code>${held.map(esc).join('</code> <code>')}</code>` : '';
 
   const arts = agent.artifactIds.map((id) => state.artifacts.find((x) => x.id === id)).filter(Boolean);
   $('d-artifacts').innerHTML = arts
-    .map((a) => `<button data-action="open-artifact" data-id="${a.id}" aria-pressed="${a.id === artifactOpen}">${esc(a.title)}</button>`)
+    .map((a) => `<button class="pill-btn" data-action="open-artifact" data-id="${a.id}" aria-pressed="${a.id === artifactOpen}">${esc(a.title)}</button>`)
     .join('');
   const art = arts.find((a) => a.id === artifactOpen);
   $('d-artifact-view').hidden = !art;
   if (art) $('d-artifact-view').innerHTML = md(art.content);
 
   const logEl = $('d-log');
-  const nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 40;
-  const label = { text: 'agen', tool: 'alat', result: 'hasil', error: 'galat', user: 'kamu', system: 'sistem' };
-  logEl.innerHTML = agent.log
-    .map((l) => `<div class="ln ${l.kind}"><span class="k">${label[l.kind] || l.kind}</span>${esc(l.text)}</div>`)
-    .join('');
+  const nearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 60;
+  const items = flightItems(agent);
+  const seenCount = logSeen.get(agent.id) ?? items.length;
+  logSeen.set(agent.id, items.length);
+  logEl.innerHTML = items.length
+    ? items
+        .map((it, i) => {
+          const now = live && i === items.length - 1;
+          return `<li class="fl ${it.kind}${now ? ' now' : ''}${i >= seenCount ? ' new' : ''}" style="--c:${c.bg}">
+            <span class="fl-dot" aria-hidden="true"></span>
+            <div class="fl-body"><p class="fl-title">${esc(it.title)}</p>${it.sub ? `<p class="fl-sub">${esc(it.sub)}</p>` : ''}</div>
+          </li>`;
+        })
+        .join('')
+    : `<li class="fl system"><span class="fl-dot" aria-hidden="true"></span><div class="fl-body"><p class="fl-title">${live ? 'Bersiap…' : 'Belum ada langkah.'}</p></div></li>`;
   if (nearBottom) logEl.scrollTop = logEl.scrollHeight;
 }
 
@@ -146,13 +232,15 @@ function renderTop() {
   $('run-badge').hidden = n === 0;
   $('run-badge').textContent = n;
   const s = state.settings;
-  $('provider-pill').textContent = s.provider === 'mock' ? 'Tiruan' : `${s.provider}${s.model ? ` · ${s.model}` : ''}`;
+  const mock = s.provider === 'mock';
+  $('provider-pill').innerHTML = `<span class="pdot${mock ? ' off' : ''}" aria-hidden="true"></span>${esc(mock ? 'Mode tiruan' : s.model || s.provider)}`;
+  $('provider-pill').title = mock ? 'Agen tiruan, tanpa model sungguhan. Ganti di Pengaturan.' : `${s.provider}${s.model ? ` · ${s.model}` : ''}`;
 }
 
 function render() {
   queued = false;
   renderTop();
-  if (view === 'editor') {
+  if (view !== 'mission') {
     renderFiles();
     renderCode();
     schedulePreview();
@@ -248,10 +336,16 @@ const actions = {
     commit();
   },
   'reload-preview': () => schedulePreview(true),
+  device: (el) => {
+    device = el.dataset.device;
+    $('preview-stage').dataset.device = device;
+    document.querySelectorAll('[data-action="device"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.device === device)));
+  },
   'select-agent': (el) => {
     state.selectedAgent = el.dataset.id;
     artifactOpen = null;
     commit();
+    if (phone.matches) requestAnimationFrame(() => document.querySelector('.detail-col')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   },
   'open-artifact': (el) => {
     artifactOpen = artifactOpen === el.dataset.id ? null : el.dataset.id;
@@ -299,10 +393,15 @@ $('launch-form').addEventListener('submit', (e) => {
   if (!task) return;
   $('task').value = '';
   const agent = createAgent(task);
+  if (view !== 'mission') setView('mission');
   runAgent(agent.id);
 });
-$('task').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('launch-form').requestSubmit();
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    if (getComputedStyle($('launch-form')).display === 'none') setView('mission');
+    $('task').focus();
+  }
 });
 
 $('followup-form').addEventListener('submit', (e) => {
@@ -327,5 +426,5 @@ onLockChange((locks) => {
 });
 subscribe(requestRender);
 getConfig().then((c) => (config = c));
-setView('editor');
+setView('mission');
 schedulePreview(true);
