@@ -88,7 +88,22 @@ export function fromOpenAIResponse(json) {
   };
 }
 
-async function postJson(url, headers, body, fetchImpl) {
+const RETRY_STATUS = new Set([429, 500, 502, 503, 504, 529]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Server penyedia kadang penuh (503/429). Coba ulang dengan jeda sebelum menyerah.
+async function postJson(url, headers, body, fetchImpl, delays = [2000, 5000, 10000]) {
+  for (let i = 0; ; i += 1) {
+    try {
+      return await postOnce(url, headers, body, fetchImpl);
+    } catch (e) {
+      if (!RETRY_STATUS.has(e.upstream) || i >= delays.length) throw e;
+      await sleep(delays[i]);
+    }
+  }
+}
+
+async function postOnce(url, headers, body, fetchImpl) {
   const res = await fetchImpl(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
@@ -103,15 +118,20 @@ async function postJson(url, headers, body, fetchImpl) {
   }
   if (!res.ok) {
     const detail = json?.error?.message || json?.error || raw.slice(0, 300);
-    throw Object.assign(new Error(`Penyedia membalas ${res.status}: ${detail}`), {
-      status: res.status === 401 || res.status === 403 ? 401 : 502,
+    const busy = res.status === 503 || res.status === 529 || res.status === 429;
+    const msg = busy
+      ? `Server ${res.status === 429 ? 'membatasi permintaan' : 'penyedia sedang penuh'} (${res.status}). Tunggu sebentar lalu klik "Jalankan lagi", atau ganti model.`
+      : `Penyedia membalas ${res.status}: ${detail}`;
+    throw Object.assign(new Error(msg), {
+      status: res.status === 401 || res.status === 403 ? 401 : busy ? 503 : 502,
+      upstream: res.status,
     });
   }
   return json;
 }
 
 export async function callProvider(
-  { provider, model, system, messages, tools, maxTokens = 4096, apiKey },
+  { provider, model, system, messages, tools, maxTokens = 4096, apiKey, retryDelays },
   fetchImpl = fetch,
 ) {
   if (provider === 'anthropic') {
@@ -123,6 +143,7 @@ export async function callProvider(
       { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body,
       fetchImpl,
+      retryDelays,
     );
     return { content: json.content || [], stop_reason: json.stop_reason, usage: json.usage || null };
   }
@@ -135,7 +156,7 @@ export async function callProvider(
       function: { name: t.name, description: t.description, parameters: t.input_schema },
     }));
   }
-  const json = await postJson(`${base}/chat/completions`, { authorization: `Bearer ${apiKey}` }, body, fetchImpl);
+  const json = await postJson(`${base}/chat/completions`, { authorization: `Bearer ${apiKey}` }, body, fetchImpl, retryDelays);
   return fromOpenAIResponse(json);
 }
 

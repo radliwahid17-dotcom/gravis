@@ -110,3 +110,26 @@ test('md meng-escape HTML dan merender daftar', () => {
   assert.match(out, /<li>a &lt;b&gt;<\/li>/);
   assert.match(out, /<pre><code>&lt;x&gt;<\/code><\/pre>/);
 });
+
+test('callProvider mencoba ulang saat 503 lalu berhasil', async () => {
+  let calls = 0;
+  const fake = async () => {
+    calls += 1;
+    if (calls < 3) return new Response(JSON.stringify({ error: { message: 'penuh' } }), { status: 503 });
+    return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: 'ok' } }] }), { status: 200 });
+  };
+  const r = await callProvider({ provider: 'gemini', model: 'm', messages: [{ role: 'user', content: 'a' }], apiKey: 'K', retryDelays: [1, 1, 1] }, fake);
+  assert.equal(calls, 3);
+  assert.equal(r.content[0].text, 'ok');
+});
+
+test('callProvider menyerah setelah 503 berulang dengan pesan jelas, dan tidak mengulang 400', async () => {
+  let calls = 0;
+  const busy = async () => { calls += 1; return new Response('{}', { status: 503 }); };
+  await assert.rejects(callProvider({ provider: 'gemini', model: 'm', messages: [], apiKey: 'K', retryDelays: [1, 1] }, busy), (e) => e.status === 503 && /penuh/.test(e.message));
+  assert.equal(calls, 3);
+  calls = 0;
+  const bad = async () => { calls += 1; return new Response('{}', { status: 400 }); };
+  await assert.rejects(callProvider({ provider: 'gemini', model: 'm', messages: [], apiKey: 'K', retryDelays: [1, 1] }, bad));
+  assert.equal(calls, 1);
+});
