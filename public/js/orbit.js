@@ -174,7 +174,7 @@ function scaffold(root) {
     <canvas class="sky" aria-hidden="true"></canvas>
     <div class="sun-fallback" aria-hidden="true"></div>
     <svg class="orbit-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-      ${RINGS.map(([rx, ry], i) => `<path class="ring back${i === 2 ? ' outer' : ''}"${i === 2 ? '' : ' pathLength="1"'} d="${half(rx, ry, false)}"/><path class="ring front${i === 2 ? ' outer' : ''}"${i === 2 ? '' : ' pathLength="1"'} d="${half(rx, ry, true)}"/>`).join('')}
+      ${RINGS.map(([rx, ry], i) => `<path class="ring back${i === 2 ? ' outer' : ''}" d="${half(rx, ry, false)}"/><path class="ring front${i === 2 ? ' outer' : ''}" d="${half(rx, ry, true)}"/>`).join('')}
       <g class="arcs"></g>
       <g class="sparks"></g>
     </svg>

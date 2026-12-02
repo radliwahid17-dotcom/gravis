@@ -180,10 +180,9 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
 /* Masuk: langit menyala, cincin tergambar satu per satu. */
 .sky { animation: sky-in 900ms var(--ease) both; }
 @keyframes sky-in { from { opacity: 0; } }
-.ring { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.ring:not(.outer) { animation: ring-draw 1400ms var(--ease-in) both; }
-.ring:nth-child(3), .ring:nth-child(4) { animation-delay: 160ms; }
-@keyframes ring-draw { from { stroke-dashoffset: 1; } }
+.ring:not(.outer) { animation: ring-in 1200ms var(--ease-in) both; transform-origin: 50% 50%; transform-box: view-box; }
+.ring:nth-child(3), .ring:nth-child(4) { animation-delay: 140ms; }
+@keyframes ring-in { from { opacity: 0; transform: scale(.82); } }
 .ring.outer { stroke-dasharray: 2 6; animation: drift 40s linear infinite; }
 @keyframes drift { to { stroke-dashoffset: -160; } }
 .sun-label, .hud { animation: fade-up 600ms 500ms var(--ease-in) both; }
@@ -258,6 +257,7 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
 .fl.system .fl-title { color: var(--muted); font-weight: 400; font-size: 13px; }
 .fl-sub { margin: 2px 0 0; font: 12px/1.5 var(--mono); color: var(--muted); word-break: break-word; }
 .fl.error .fl-sub, .fl.error .fl-title { color: var(--err-soft); }
+.fl-fix { margin-top: 8px; min-height: 36px; font-size: 13px; }
 .fl.now .fl-sub { color: color-mix(in srgb, var(--c) 75%, var(--text)); }
 .fl.new { animation: fl-in 300ms var(--ease-in); }
 @keyframes fl-in { from { opacity: 0; transform: translateY(6px); } }

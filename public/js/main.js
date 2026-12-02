@@ -158,6 +158,11 @@ function guideHtml({ inPanel }) {
         ).join('')}
       </ol>
       ${
+        !mock && config.passcodeRequired && !state.settings.passcode
+          ? `<div class="note"><p>Server Gravis ini dikunci <b>passcode</b>. Isi <b>Passcode server</b> di Pengaturan (sama dengan <code>APP_PASSCODE</code> di Vercel) supaya agen bisa jalan.</p><button data-action="open-settings" class="ghost">Buka Pengaturan</button></div>`
+          : ''
+      }
+      ${
         mock
           ? `<div class="note"><p>Sekarang Gravis memakai <b>agen tiruan</b>, jadi hasilnya cuma contoh. Isi penyedia AI dan kuncinya di Pengaturan untuk hasil sungguhan.</p><button data-action="open-settings" class="ghost">Buka Pengaturan</button></div>`
           : ''
@@ -286,7 +291,11 @@ function renderAgents() {
           const now = live && i === items.length - 1;
           return `<li class="fl ${it.kind}${now ? ' now' : ''}${i >= seenCount ? ' new' : ''}" style="--c:${c.bg}">
             <span class="fl-dot" aria-hidden="true"></span>
-            <div class="fl-body"><p class="fl-title">${esc(it.title)}</p>${it.sub ? `<p class="fl-sub">${esc(it.sub)}</p>` : ''}</div>
+            <div class="fl-body"><p class="fl-title">${esc(it.title)}</p>${it.sub ? `<p class="fl-sub">${esc(it.sub)}</p>` : ''}${
+              it.kind === 'error' && i === items.length - 1 && /passcode|kunci API|nama model/i.test(it.title)
+                ? '<button data-action="open-settings" class="ghost fl-fix">Buka Pengaturan</button>'
+                : ''
+            }</div>
           </li>`;
         })
         .join('')
@@ -507,6 +516,9 @@ onLockChange((locks) => {
   commit();
 });
 subscribe(requestRender);
-getConfig().then((c) => (config = c));
+getConfig().then((c) => {
+  config = c;
+  requestRender();
+});
 setView('mission');
 schedulePreview(true);

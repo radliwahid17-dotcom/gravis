@@ -40,12 +40,14 @@ test('/api/chat menolak penyedia nyata tanpa kunci dan GET', async () => {
   assert.equal((await fetch(`${base}/api/chat`)).status, 405);
 });
 
-test('passcode wajib bila APP_PASSCODE di-set', async () => {
+test('passcode wajib bila APP_PASSCODE di-set, kecuali mode tiruan', async () => {
   process.env.APP_PASSCODE = 'abc123';
-  const body = { provider: 'mock', messages: [{ role: 'user', content: 'x' }] };
+  const body = { provider: 'anthropic', model: 'm', messages: [{ role: 'user', content: 'x' }] };
   assert.equal((await post('/api/chat', body)).status, 401);
   assert.equal((await post('/api/chat', body, { 'x-passcode': 'salah!' })).status, 401);
-  assert.equal((await post('/api/chat', body, { 'x-passcode': 'abc123' })).status, 200);
+  assert.equal((await post('/api/chat', body, { 'x-passcode': 'abc123' })).status, 400);
+  const mock = { provider: 'mock', messages: [{ role: 'user', content: 'x' }] };
+  assert.equal((await post('/api/chat', mock)).status, 200);
   delete process.env.APP_PASSCODE;
 });
 

@@ -15,7 +15,11 @@ async function parse(res) {
   } catch {
     /* kosong */
   }
-  if (!res.ok) throw new Error(data?.error || `Server membalas ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data?.error || `Server membalas ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
