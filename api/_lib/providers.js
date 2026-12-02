@@ -31,7 +31,10 @@ const asText = (c) => (typeof c === 'string' ? c : JSON.stringify(c ?? ''));
 const textOf = (blocks) =>
   blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
 
-export function toOpenAIMessages(system, messages) {
+// Nilai pengganti resmi Gemini untuk riwayat yang tidak punya tanda tangan (mis. dari model lain).
+const GEMINI_SKIP_SIGNATURE = 'skip_thought_signature_validator';
+
+export function toOpenAIMessages(system, messages, provider = 'openai') {
   const out = [];
   if (system) out.push({ role: 'system', content: system });
   for (const m of messages) {
@@ -41,11 +44,14 @@ export function toOpenAIMessages(system, messages) {
       const text = textOf(m.content);
       const calls = m.content
         .filter((b) => b.type === 'tool_use')
-        .map((b) => ({
-          id: b.id,
-          type: 'function',
-          function: { name: b.name, arguments: JSON.stringify(b.input || {}) },
-        }));
+        .map((b, i) => {
+          const call = { id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } };
+          if (b.extra_content) call.extra_content = b.extra_content;
+          else if (provider === 'gemini' && i === 0) {
+            call.extra_content = { google: { thought_signature: GEMINI_SKIP_SIGNATURE } };
+          }
+          return call;
+        });
       const msg = { role: 'assistant', content: text || null };
       if (calls.length) msg.tool_calls = calls;
       out.push(msg);
@@ -73,12 +79,10 @@ export function fromOpenAIResponse(json) {
     } catch {
       input = {};
     }
-    content.push({
-      type: 'tool_use',
-      id: tc.id || `call_${Date.now()}_${i}`,
-      name: tc.function?.name,
-      input,
-    });
+    const block = { type: 'tool_use', id: tc.id || `call_${Date.now()}_${i}`, name: tc.function?.name, input };
+    // Gemini menaruh thought_signature di extra_content; wajib dikirim balik pada giliran berikutnya.
+    if (tc.extra_content) block.extra_content = tc.extra_content;
+    content.push(block);
   });
   const hasTools = content.some((b) => b.type === 'tool_use');
   return {
@@ -135,7 +139,10 @@ export async function callProvider(
   fetchImpl = fetch,
 ) {
   if (provider === 'anthropic') {
-    const body = { model, max_tokens: maxTokens, messages };
+    const clean = messages.map((m) =>
+      Array.isArray(m.content) ? { ...m, content: m.content.map(({ extra_content, ...b }) => b) } : m,
+    );
+    const body = { model, max_tokens: maxTokens, messages: clean };
     if (system) body.system = system;
     if (tools?.length) body.tools = tools;
     const json = await postJson(
@@ -149,7 +156,7 @@ export async function callProvider(
   }
   const base = OPENAI_COMPAT_BASE[provider];
   if (!base) throw Object.assign(new Error(`Penyedia tidak dikenal: ${provider}`), { status: 400 });
-  const body = { model, messages: toOpenAIMessages(system, messages) };
+  const body = { model, messages: toOpenAIMessages(system, messages, provider) };
   if (tools?.length) {
     body.tools = tools.map((t) => ({
       type: 'function',

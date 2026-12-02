@@ -133,3 +133,27 @@ test('callProvider menyerah setelah 503 berulang dengan pesan jelas, dan tidak m
   await assert.rejects(callProvider({ provider: 'gemini', model: 'm', messages: [], apiKey: 'K', retryDelays: [1, 1] }, bad));
   assert.equal(calls, 1);
 });
+
+test('thought_signature Gemini disimpan dan dikirim balik', () => {
+  const r = fromOpenAIResponse({
+    choices: [{ message: { tool_calls: [{ id: 'c1', function: { name: 'list_files', arguments: '{}' }, extra_content: { google: { thought_signature: 'SIG' } } }] } }],
+  });
+  assert.equal(r.content[0].extra_content.google.thought_signature, 'SIG');
+  const out = toOpenAIMessages('', [{ role: 'user', content: 'x' }, { role: 'assistant', content: r.content }], 'gemini');
+  assert.equal(out[1].tool_calls[0].extra_content.google.thought_signature, 'SIG');
+});
+
+test('riwayat Gemini tanpa tanda tangan diberi pengganti, penyedia lain tidak', () => {
+  const msgs = [{ role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'f', input: {} }, { type: 'tool_use', id: 'b', name: 'g', input: {} }] }];
+  const g = toOpenAIMessages('', msgs, 'gemini')[0].tool_calls;
+  assert.equal(g[0].extra_content.google.thought_signature, 'skip_thought_signature_validator');
+  assert.equal(g[1].extra_content, undefined);
+  assert.equal(toOpenAIMessages('', msgs, 'openai')[0].tool_calls[0].extra_content, undefined);
+});
+
+test('anthropic tidak menerima field extra_content', async () => {
+  let sent;
+  const fake = async (url, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ content: [], stop_reason: 'end_turn' })); };
+  await callProvider({ provider: 'anthropic', model: 'm', apiKey: 'K', messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'f', input: {}, extra_content: { x: 1 } }] }] }, fake);
+  assert.equal(sent.messages[0].content[0].extra_content, undefined);
+});
