@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gravis</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='6' fill='%23f2b441'/%3E%3Cellipse cx='16' cy='16' rx='14' ry='5' fill='none' stroke='%23f2b441' stroke-width='2' transform='rotate(-25 16 16)'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Gravis</div>
+    <nav class="tabs" aria-label="Tampilan">
+      <button data-action="view" data-view="editor" class="tab">Editor</button>
+      <button data-action="view" data-view="mission" class="tab">Mission Control <span id="run-badge" class="badge" hidden></span></button>
+    </nav>
+    <div class="spacer"></div>
+    <span id="provider-pill" class="pill"></span>
+    <button data-action="open-settings" class="ghost">Pengaturan</button>
+  </header>
+
+  <section id="view-editor" class="view editor">
+    <aside class="files" aria-label="File proyek">
+      <div class="panel-head"><span>File</span><button data-action="new-file" class="icon" title="File baru" aria-label="File baru">+</button></div>
+      <ul id="file-list"></ul>
+    </aside>
+    <div class="code">
+      <div class="panel-head"><span id="file-title">-</span><span id="save-note" class="muted"></span></div>
+      <div class="codewrap">
+        <pre id="gutter" aria-hidden="true"></pre>
+        <textarea id="code" spellcheck="false" autocomplete="off" aria-label="Isi file"></textarea>
+      </div>
+    </div>
+    <div class="preview">
+      <div class="panel-head"><span>Pratinjau</span><button data-action="reload-preview" class="icon" title="Muat ulang" aria-label="Muat ulang pratinjau">&#8635;</button></div>
+      <iframe id="preview-frame" title="Pratinjau" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+    </div>
+  </section>
+
+  <section id="view-mission" class="view mission" hidden>
+    <form id="launch-form" class="launch">
+      <label for="task" class="sr">Tugas untuk agen baru</label>
+      <textarea id="task" rows="2" placeholder="Tugas untuk agen baru, mis. Buat halaman portofolio dengan tiga bagian dan mode gelap"></textarea>
+      <button type="submit" class="primary">Luncurkan agen</button>
+    </form>
+    <div class="mission-body">
+      <div id="agent-list" class="agent-list" aria-label="Daftar agen"></div>
+      <div id="agent-detail" class="detail" hidden>
+        <div class="detail-head">
+          <div><h2 id="d-name"></h2><p id="d-task" class="muted"></p></div>
+          <div class="detail-actions" id="d-actions"></div>
+        </div>
+        <div id="d-artifacts" class="artifacts"></div>
+        <div id="d-artifact-view" class="doc" hidden></div>
+        <div id="d-log" class="log" aria-live="polite"></div>
+        <form id="followup-form" class="followup">
+          <label for="followup" class="sr">Pesan lanjutan</label>
+          <input id="followup" type="text" placeholder="Pesan lanjutan untuk agen ini" autocomplete="off">
+          <button type="submit">Kirim</button>
+        </form>
+      </div>
+      <div id="empty-detail" class="empty">Pilih agen di kiri, atau luncurkan yang baru.</div>
+    </div>
+  </section>
+
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Pengaturan</h2>
+      <label>Penyedia AI
+        <select id="s-provider">
+          <option value="mock">Tiruan (tanpa kunci, untuk mencoba)</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+      </label>
+      <label>Model
+        <input id="s-model" list="model-hints" placeholder="nama model persis dari penyedia" autocomplete="off">
+        <datalist id="model-hints"></datalist>
+      </label>
+      <label>Kunci API (disimpan di browser ini saja)
+        <input id="s-key" type="password" autocomplete="off" placeholder="kosongkan untuk memakai kunci server">
+      </label>
+      <label>Passcode server
+        <input id="s-pass" type="password" autocomplete="off" placeholder="sama dengan APP_PASSCODE">
+      </label>
+      <label>ID proyek cloud
+        <input id="s-project" autocomplete="off" placeholder="proyek-1">
+      </label>
+      <p id="s-info" class="muted"></p>
+      <div class="row">
+        <button type="button" data-action="cloud-push">Simpan ke cloud</button>
+        <button type="button" data-action="cloud-pull">Muat dari cloud</button>
+        <button type="button" data-action="reset-project" class="danger">Reset proyek</button>
+      </div>
+      <p id="s-status" class="muted" role="status"></p>
+      <div class="row end">
+        <button value="cancel" class="ghost">Batal</button>
+        <button value="ok" class="primary" id="s-save">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
