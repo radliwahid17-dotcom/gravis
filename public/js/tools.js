@@ -2,6 +2,7 @@
 import { state, commit, nextId } from './state.js';
 import { buildPreviewHtml } from './preview.js';
 import { runCode, runInSandbox } from './sandbox.js';
+import { acquire, ownerOf, forget } from './locks.js';
 
 export const TOOL_DEFS = [
   {
@@ -64,6 +65,21 @@ const normPath = (p) => String(p || '').trim().replace(/^\.?\//, '');
 const validPath = (p) => /^[\w.\- ]+(\/[\w.\- ]+)*$/.test(p) && !p.split('/').includes('..') && p.length <= 120;
 const ok = (content) => ({ content });
 const fail = (content) => ({ content, isError: true });
+const agentName = (id) => state.agents.find((a) => a.id === id)?.name || id;
+
+// Mengklaim file untuk agen ini. Agen lain menunggu sampai pemegangnya berhenti.
+// Pengguna yang mengetik di editor tidak ikut antre.
+async function claim(path, ctx) {
+  if (!ctx.agentId) return null;
+  const holder = ownerOf(path);
+  if (holder && holder !== ctx.agentId) ctx.onWait?.(`menunggu ${path}, sedang dipegang ${agentName(holder)}`);
+  const got = await acquire(path, ctx.agentId, { signal: ctx.signal, timeout: ctx.lockTimeout ?? 30000 });
+  if (got) return null;
+  const who = ownerOf(path);
+  return fail(
+    `File ${path} masih dipegang ${who ? agentName(who) : 'agen lain'} dan belum bebas. Kerjakan bagian lain dulu, atau pakai file terpisah.`,
+  );
+}
 
 export async function executeTool(name, input = {}, ctx = {}) {
   const { files } = state;
@@ -74,12 +90,17 @@ export async function executeTool(name, input = {}, ctx = {}) {
     }
     case 'read_file': {
       const p = normPath(input.path);
-      return p in files ? ok(files[p]) : fail(`File tidak ada: ${p}`);
+      if (!(p in files)) return fail(`File tidak ada: ${p}`);
+      const holder = ownerOf(p);
+      const note = holder && holder !== ctx.agentId ? `(catatan: ${agentName(holder)} sedang menggarap file ini)\n` : '';
+      return ok(note + files[p]);
     }
     case 'write_file': {
       const p = normPath(input.path);
       if (!validPath(p)) return fail(`Path tidak valid: ${p}`);
       if (typeof input.content !== 'string') return fail('content harus berupa teks');
+      const blocked = await claim(p, ctx);
+      if (blocked) return blocked;
       const existed = p in files;
       files[p] = input.content;
       if (!state.openFile) state.openFile = p;
@@ -91,6 +112,9 @@ export async function executeTool(name, input = {}, ctx = {}) {
       if (!(p in files)) return fail(`File tidak ada: ${p}`);
       const { old_string: oldS, new_string: newS } = input;
       if (typeof oldS !== 'string' || !oldS) return fail('old_string kosong');
+      const blocked = await claim(p, ctx);
+      if (blocked) return blocked;
+      if (!(p in files)) return fail(`File ${p} sudah dihapus agen lain.`);
       const count = files[p].split(oldS).length - 1;
       if (count === 0) return fail('old_string tidak ditemukan. Baca file lagi lalu salin teks persis.');
       if (count > 1) return fail(`old_string muncul ${count} kali. Tambahkan konteks agar unik.`);
@@ -101,7 +125,10 @@ export async function executeTool(name, input = {}, ctx = {}) {
     case 'delete_file': {
       const p = normPath(input.path);
       if (!(p in files)) return fail(`File tidak ada: ${p}`);
+      const blocked = await claim(p, ctx);
+      if (blocked) return blocked;
       delete files[p];
+      forget(p);
       if (state.openFile === p) state.openFile = Object.keys(files)[0] || null;
       commit();
       return ok(`Menghapus ${p}`);

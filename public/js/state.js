@@ -38,6 +38,7 @@ function fresh() {
     selectedAgent: null,
     selectedArtifact: null,
     settings: { provider: 'mock', model: '', apiKey: '', passcode: '', projectId: 'proyek-1' },
+    locks: {},
     seq: 0,
   };
 }
@@ -49,7 +50,8 @@ function load() {
     const data = JSON.parse(raw);
     // Agen yang sedang berjalan saat halaman ditutup dianggap berhenti.
     for (const a of data.agents || []) if (a.status === 'running') a.status = 'stopped';
-    return { ...fresh(), ...data, settings: { ...fresh().settings, ...(data.settings || {}) } };
+    // Kepemilikan file hanya berlaku selama agen berjalan, jadi tidak dibawa dari sesi lalu.
+    return { ...fresh(), ...data, locks: {}, settings: { ...fresh().settings, ...(data.settings || {}) } };
   } catch {
     return fresh();
   }

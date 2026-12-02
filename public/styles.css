@@ -117,6 +117,8 @@ code { font-family: var(--mono); font-size: .92em; background: var(--raised); pa
 .detail-head h2 { margin: 0; font-size: 17px; }
 .detail-head p { margin: 2px 0 0; max-width: 60ch; }
 .detail-actions { display: flex; gap: 8px; flex: none; }
+.held { margin: 0; font-size: 12px; font-family: var(--mono); }
+.held-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
 .artifacts { display: flex; flex-wrap: wrap; gap: 6px; }
 .artifacts button[aria-pressed="true"] { border-color: var(--accent); }
 .doc { max-height: 40%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 16px 12px; }

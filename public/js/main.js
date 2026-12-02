@@ -2,6 +2,7 @@ import { state, subscribe, commit, snapshot, restore, resetProject, getSaveError
 import { buildPreviewHtml } from './preview.js';
 import { createAgent, runAgent, followUp, stopAgent, isRunning, runningCount } from './agent.js';
 import { getConfig, pushProject, pullProject } from './api.js';
+import { onChange as onLockChange } from './locks.js';
 import { md, esc } from './md.js';
 
 const $ = (id) => document.getElementById(id);
@@ -35,10 +36,14 @@ function setView(v) {
 /* ---------- Editor ---------- */
 function renderFiles() {
   const names = Object.keys(state.files).sort();
+  const owner = (n) => {
+    const id = (state.locks || {})[n];
+    return id ? state.agents.find((a) => a.id === id)?.name || id : null;
+  };
   $('file-list').innerHTML = names
     .map(
       (n) => `<li class="${n === state.openFile ? 'on' : ''}">
-        <button class="name" data-action="open-file" data-path="${esc(n)}" title="${esc(n)}">${esc(n)}</button>
+        <button class="name" data-action="open-file" data-path="${esc(n)}" title="${owner(n) ? `${esc(n)} — dipegang ${esc(owner(n))}` : esc(n)}">${owner(n) ? '<span class="held-dot" aria-hidden="true"></span>' : ''}${esc(n)}</button>
         <button class="del" data-action="delete-file" data-path="${esc(n)}" aria-label="Hapus ${esc(n)}">&times;</button>
       </li>`,
     )
@@ -113,6 +118,10 @@ function renderAgents() {
     ? '<button data-action="stop-agent">Hentikan</button>'
     : '<button data-action="rerun-agent">Jalankan lagi</button>';
   $('followup').disabled = run;
+
+  const held = Object.entries(state.locks || {}).filter(([, id]) => id === agent.id).map(([p]) => p);
+  $('d-held').hidden = !held.length;
+  $('d-held').textContent = held.length ? `Memegang: ${held.join(', ')}` : '';
 
   const arts = agent.artifactIds.map((id) => state.artifacts.find((x) => x.id === id)).filter(Boolean);
   $('d-artifacts').innerHTML = arts
@@ -312,6 +321,10 @@ $('settings-form').addEventListener('submit', (e) => {
   }
 });
 
+onLockChange((locks) => {
+  state.locks = locks;
+  commit();
+});
 subscribe(requestRender);
 getConfig().then((c) => (config = c));
 setView('editor');

@@ -4,6 +4,7 @@ Platform pengembangan berbasis agen, terinspirasi Google Antigravity. Satu tempa
 
 - **Editor + pratinjau langsung**: edit file proyek, hasilnya langsung tampil.
 - **Mission Control**: luncurkan beberapa agen sekaligus, pantau langkahnya, baca artifact (rencana dan ringkasan), kirim pesan lanjutan atau hentikan.
+- **Agen tidak saling menimpa**: agen yang mengubah sebuah file memegangnya sampai selesai. Agen lain menunggu, lalu diberi tahu untuk mengerjakan bagian lain bila terlalu lama. File yang sedang dipegang ditandai di daftar file.
 - **Agen memakai alat sungguhan**: baca/tulis/edit file, jalankan JavaScript di sandbox, dan `check_preview` yang memuat halaman lalu melaporkan galat. Agen memverifikasi kerjanya sendiri.
 - **Banyak penyedia model**: Anthropic, OpenAI, Google Gemini, OpenRouter, plus mode Tiruan untuk mencoba tanpa kunci.
 - **Tanpa dependensi dan tanpa build**: JavaScript murni (ES modules) dan fungsi serverless Node.
@@ -12,7 +13,7 @@ Platform pengembangan berbasis agen, terinspirasi Google Antigravity. Satu tempa
 
 ```bash
 node server.js          # http://localhost:3000
-npm test                # 16 tes
+npm test                # 28 tes
 ```
 
 Buka aplikasi, pilih penyedia **Tiruan** untuk melihat alurnya. Untuk model sungguhan, buka **Pengaturan**, pilih penyedia, isi nama model persis dari penyedia, dan isi kunci API.
@@ -39,6 +40,7 @@ Buka aplikasi, pilih penyedia **Tiruan** untuk melihat alurnya. Untuk model sung
 public/            antarmuka (index.html, styles.css, js/)
   js/agent.js      loop agen: panggil model, jalankan alat, ulangi
   js/tools.js      alat agen (file, run_js, check_preview, artifact)
+  js/locks.js      kepemilikan file antar-agen
   js/sandbox.js    Worker dan iframe tersekat untuk menjalankan kode
 api/chat.js        satu giliran model, diterjemahkan ke tiap penyedia
 api/sync.js        simpan/muat proyek di Supabase
@@ -50,5 +52,4 @@ server.js          server lokal yang meniru Vercel
 
 - Proyek berupa situs statis (HTML/CSS/JS) di browser, tanpa terminal sungguhan atau `npm`.
 - Satu proyek aktif per browser; sinkronisasi cloud menyimpan satu salinan per ID proyek tanpa penggabungan.
-- Agen yang bekerja bersamaan menulis ke file yang sama dengan prinsip "tulis terakhir menang".
 - Halaman pratinjau yang berisi perulangan tak berujung dapat membuat tab lambat; tombol muat ulang tidak bisa menghentikannya, tutup dan buka lagi tab.

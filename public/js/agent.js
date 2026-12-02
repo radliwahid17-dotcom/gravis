@@ -2,6 +2,7 @@
 import { state, commit, nextId } from './state.js';
 import { chat } from './api.js';
 import { TOOL_DEFS, executeTool } from './tools.js';
+import { releaseAll } from './locks.js';
 
 const MAX_STEPS = 24;
 const MAX_RESULT_CHARS = 8000;
@@ -113,7 +114,11 @@ export async function runAgent(agentId) {
         log(agent, 'tool', describeCall(u.name, u.input));
         let r;
         try {
-          r = await executeTool(u.name, u.input, { agentId });
+          r = await executeTool(u.name, u.input, {
+            agentId,
+            signal: ctrl.signal,
+            onWait: (msg) => log(agent, 'system', msg),
+          });
         } catch (e) {
           r = { content: `Alat gagal: ${e.message}`, isError: true };
         }
@@ -137,6 +142,8 @@ export async function runAgent(agentId) {
     }
   } finally {
     running.delete(agentId);
+    const freed = releaseAll(agentId);
+    if (freed.length) log(agent, 'system', `File dilepas: ${freed.join(', ')}`);
     commit();
   }
 }
