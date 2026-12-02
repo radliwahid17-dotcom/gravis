@@ -62,3 +62,13 @@ test('perubahan kepemilikan dilaporkan ke UI', () => {
   release('a.html', 'ag1');
   assert.deepEqual(seen, [{ 'a.html': 'ag1' }, {}]);
 });
+
+test('zip: CRC32 dan struktur arsip benar', async () => {
+  const { crc32, makeZip } = await import('../public/js/zip.js');
+  assert.equal(crc32(new TextEncoder().encode('hello')), 0x3610a686);
+  const z = makeZip({ 'a.txt': 'halo', 'css/b.css': 'x{}' }, new Date(2026, 0, 1));
+  const v = new DataView(z.buffer);
+  assert.equal(v.getUint32(0, true), 0x04034b50);
+  assert.equal(v.getUint32(z.length - 22, true), 0x06054b50);
+  assert.equal(v.getUint16(z.length - 22 + 10, true), 2);
+});

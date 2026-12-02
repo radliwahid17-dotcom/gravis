@@ -79,7 +79,10 @@
     <nav class="files card" aria-label="File proyek">
       <div class="files-head">
         <span id="files-title">File</span>
-        <button data-action="new-file" class="icon" aria-label="File baru">+</button>
+        <span class="files-actions">
+          <button data-action="download-zip" class="icon" aria-label="Unduh proyek (.zip)" title="Unduh proyek (.zip)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg></button>
+          <button data-action="new-file" class="icon" aria-label="File baru" title="File baru">+</button>
+        </span>
       </div>
       <ul id="file-list"></ul>
       <p class="files-note">File berlabel nama sedang dipegang agen. Kamu tetap bisa mengetik kapan saja.</p>
@@ -98,7 +101,8 @@
           <button data-action="device" data-device="laptop" aria-pressed="true">Laptop</button>
           <button data-action="device" data-device="hp" aria-pressed="false">HP</button>
         </div>
-        <button data-action="reload-preview" class="icon" aria-label="Muat ulang pratinjau">&#8635;</button>
+        <button data-action="reload-preview" class="icon" aria-label="Muat ulang pratinjau" title="Muat ulang">&#8635;</button>
+        <button data-action="open-tab" class="icon" aria-label="Buka pratinjau di tab baru" title="Buka di tab baru"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/></svg></button>
       </div>
       <div id="preview-stage" class="stage" data-device="laptop">
         <iframe id="preview-frame" title="Pratinjau" sandbox="allow-scripts allow-forms allow-modals"></iframe>
@@ -111,6 +115,8 @@
     <button data-action="view" data-view="editor" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg>Editor</button>
     <button data-action="view" data-view="preview" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>Pratinjau</button>
   </nav>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
   <dialog id="guide" aria-label="Cara kerja Gravis">
     <div id="guide-body" class="guide-dialog"></div>

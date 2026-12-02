@@ -113,7 +113,8 @@ function place(e, now = performance.now()) {
   st.setProperty('--ly', `${(50 + (dy / len) * 26).toFixed(1)}%`);
   st.zIndex = String(depth > 0 ? 5 : 3);
   e.btn.classList.toggle('back', depth < -0.2);
-  e.btn.classList.toggle('left', x < CX - 40);
+  // Label selalu menghadap ke dalam supaya tidak keluar dari peta.
+  e.btn.classList.toggle('right', x > CX);
   if (e.arc) {
     e.arc.setAttribute('d', arcPath(e.ring, e.angle, e.len));
     e.arc.style.opacity = k < 1 ? '0' : '';
@@ -179,10 +180,28 @@ function scaffold(root) {
       <g class="sparks"></g>
     </svg>
     <p class="sun-label"></p>
-    <div class="sats"></div>`;
+    <div class="sats"></div>
+    <div class="fx" aria-hidden="true"></div>`;
   sky = createSky(root.querySelector('.sky'));
   sparkLayer = root.querySelector('.sparks');
   root.classList.toggle('no-gl', !sky);
+}
+
+// Ledakan kecil di sekitar satelit saat agen selesai.
+export function celebrate(root, id, color) {
+  const e = els.find((x) => x.id === id);
+  const fx = root.querySelector('.fx');
+  if (!e || !fx || reduced.matches) return;
+  const b = document.createElement('span');
+  b.className = 'burst';
+  b.style.left = `${(e.x / W) * 100}%`;
+  b.style.top = `${(e.y / H) * 100}%`;
+  b.style.setProperty('--c', color);
+  b.innerHTML = '<i></i>'.repeat(10);
+  [...b.children].forEach((d, i) => d.style.setProperty('--a', `${i * 36}deg`));
+  fx.appendChild(b);
+  sky?.flare();
+  setTimeout(() => b.remove(), 1100);
 }
 
 export function renderOrbit(root, { agents, locks, selected, isRunning, fileCount }) {

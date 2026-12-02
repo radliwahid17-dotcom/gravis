@@ -167,7 +167,90 @@ export async function callProvider(
   return fromOpenAIResponse(json);
 }
 
-// Penyedia tiruan: skenario tetap supaya aplikasi bisa dicoba tanpa kunci API.
+// Penyedia tiruan: tanpa kunci API, tapi tetap menghasilkan halaman yang layak dipamerkan.
+// Jenis halaman dipilih dari kata kunci tugas; isinya dibuat dari tugas itu sendiri.
+const escHtml = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function demoKind(task) {
+  const t = task.toLowerCase();
+  if (/kalkulator|hitung|calculator|tip\b|patungan|split/.test(t)) return 'calc';
+  if (/kopi|coffee|cafe|kafe|resto|makan|menu|warung|bakery|roti/.test(t)) return 'cafe';
+  if (/portofolio|portfolio|\bcv\b|resume|profil saya/.test(t)) return 'folio';
+  if (/todo|to-do|tugas harian|daftar|checklist|catatan/.test(t)) return 'todo';
+  return 'landing';
+}
+
+const BASE_CSS = `:root{--bg:#f6f1e9;--ink:#1d1a16;--soft:#6b6257;--card:#fffaf2;--line:#e6dccd;--acc:#c2601e}
+[data-theme="dark"]{--bg:#14110e;--ink:#f1ebe2;--soft:#a89e91;--card:#1d1915;--line:#2f2922;--acc:#f0a25a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.55;transition:background .3s,color .3s}
+main{max-width:58rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}
+header.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:3rem}
+.logo{font-weight:800;letter-spacing:-.02em}
+button{font:inherit;cursor:pointer;border-radius:.7rem;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:.65rem 1.1rem;min-height:44px}
+button.cta{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+h1{font-size:clamp(2.2rem,6vw,3.8rem);line-height:1.05;letter-spacing:-.03em;margin:0 0 1rem}
+.lead{color:var(--soft);font-size:1.15rem;max-width:36rem;margin:0 0 2rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;margin-top:2.5rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1.25rem}
+.card h3{margin:.2rem 0 .3rem}.card p{margin:0;color:var(--soft)}
+.price{font-weight:800;color:var(--acc)}
+footer{margin-top:4rem;color:var(--soft);font-size:.9rem}
+input{font:inherit;width:100%;padding:.7rem .9rem;border-radius:.7rem;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+label{display:block;font-size:.9rem;color:var(--soft);margin:.9rem 0 .35rem}
+.big{font-size:2.6rem;font-weight:800;letter-spacing:-.02em}
+`;
+
+const THEME_JS = `const store={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
+const root=document.documentElement;
+const btn=document.getElementById('theme');
+const saved=store.get('tema');
+if(saved)root.dataset.theme=saved;
+const label=()=>btn.textContent=root.dataset.theme==='dark'?'Mode terang':'Mode gelap';
+label();
+btn.addEventListener('click',()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';store.set('tema',root.dataset.theme);label();});
+`;
+
+function demoProject(task) {
+  const kind = demoKind(task);
+  const title = escHtml(task.replace(/\s+/g, ' ').trim().replace(/^(buat|bikin|buatkan|bikinin)\s+/i, '').slice(0, 70) || 'Proyek baru');
+  const cap = title.charAt(0).toUpperCase() + title.slice(1);
+  const brand = { cafe: 'Kedai Senja', calc: 'Patungan', folio: '[NAMA KAMU]', todo: 'Daftarku' }[kind] || cap.split(' ').slice(0, 2).join(' ');
+  const bar = `<header class="bar"><span class="logo">${brand}</span><button id="theme" type="button">Mode gelap</button></header>`;
+  const foot = `<footer>Dibuat agen tiruan Gravis dari tugas: “${title}”. Hubungkan AI sungguhan di Pengaturan untuk isi yang nyata.</footer>`;
+  let body = '';
+  let js = THEME_JS;
+  if (kind === 'cafe') {
+    body = `${bar}<h1>Kopi buat sore yang pelan.</h1><p class="lead">${cap}. Diseduh pelan, disajikan hangat. Ganti teks ini dengan cerita tempatmu.</p><button class="cta" id="order">Pesan sekarang</button><p id="msg" class="lead" aria-live="polite"></p>
+<section class="grid" aria-label="Menu"><article class="card"><h3>Kopi susu</h3><p>[HARGA]</p></article><article class="card"><h3>Americano</h3><p>[HARGA]</p></article><article class="card"><h3>Teh rempah</h3><p>[HARGA]</p></article><article class="card"><h3>Roti bakar</h3><p>[HARGA]</p></article></section>`;
+    js += `document.getElementById('order').addEventListener('click',()=>{document.getElementById('msg').textContent='Siap! Sambungkan tombol ini ke WhatsApp atau sistem pesananmu.';});\n`;
+  } else if (kind === 'calc') {
+    body = `${bar}<h1>Hitung patungan, tanpa ribet.</h1><p class="lead">Isi total, tip, dan jumlah orang. Hasilnya langsung keluar.</p>
+<div class="grid"><form class="card" id="f"><label for="total">Total tagihan (Rp)</label><input id="total" inputmode="numeric" value="250000"><label for="tip">Tip (%)</label><input id="tip" inputmode="numeric" value="10"><label for="org">Jumlah orang</label><input id="org" inputmode="numeric" value="4"></form>
+<div class="card"><p>Per orang</p><p class="big" id="out">-</p><p id="detail"></p></div></div>`;
+    js += `const $=(i)=>document.getElementById(i);const rp=(n)=>'Rp'+Math.round(n).toLocaleString('id-ID');
+function hitung(){const t=+$('total').value||0,p=+$('tip').value||0,o=Math.max(1,+$('org').value||1);const all=t*(1+p/100);$('out').textContent=rp(all/o);$('detail').textContent='Total dengan tip '+rp(all);}
+$('f').addEventListener('input',hitung);hitung();\n`;
+  } else if (kind === 'folio') {
+    body = `${bar}<h1>Halo, aku [NAMA KAMU].</h1><p class="lead">${cap}. Tulis satu kalimat tentang apa yang kamu kerjakan dan untuk siapa.</p><button class="cta" id="hire">Ajak kerja sama</button><p id="msg" class="lead" aria-live="polite"></p>
+<section class="grid" aria-label="Karya"><article class="card"><h3>[Proyek 1]</h3><p>Masalah, peranmu, hasilnya.</p></article><article class="card"><h3>[Proyek 2]</h3><p>Masalah, peranmu, hasilnya.</p></article><article class="card"><h3>[Proyek 3]</h3><p>Masalah, peranmu, hasilnya.</p></article></section>`;
+    js += `document.getElementById('hire').addEventListener('click',()=>{document.getElementById('msg').textContent='Ganti tombol ini dengan link email atau WhatsApp kamu.';});\n`;
+  } else if (kind === 'todo') {
+    body = `${bar}<h1>Satu daftar, kepala lebih ringan.</h1><p class="lead">Tulis tugas, tekan Enter, coret kalau udah beres. Tersimpan di browser ini.</p>
+<form class="card" id="f"><label for="baru">Tambah tugas</label><input id="baru" placeholder="Tulis tugas lalu tekan Enter"></form><ul id="list" class="grid" style="list-style:none;padding:0"></ul>`;
+    js += `const list=document.getElementById('list');let items=JSON.parse(store.get('daftar')||'[]');
+function draw(){list.innerHTML='';items.forEach((t,i)=>{const li=document.createElement('li');li.className='card';const b=document.createElement('button');b.textContent='Selesai';b.onclick=()=>{items.splice(i,1);save();};li.append(t+' ',b);list.append(li);});}
+function save(){store.set('daftar',JSON.stringify(items));draw();}
+document.getElementById('f').addEventListener('submit',(e)=>{e.preventDefault();const v=document.getElementById('baru').value.trim();if(v){items.push(v);document.getElementById('baru').value='';save();}});draw();\n`;
+  } else {
+    body = `${bar}<h1>${cap}</h1><p class="lead">Halaman awal dari tugasmu. Ganti kalimat ini dengan alasan orang harus peduli.</p><button class="cta" id="go">Mulai</button><p id="msg" class="lead" aria-live="polite"></p>
+<section class="grid"><article class="card"><h3>[Keunggulan 1]</h3><p>Satu kalimat yang jelas.</p></article><article class="card"><h3>[Keunggulan 2]</h3><p>Satu kalimat yang jelas.</p></article><article class="card"><h3>[Keunggulan 3]</h3><p>Satu kalimat yang jelas.</p></article></section>`;
+    js += `let n=0;document.getElementById('go').addEventListener('click',()=>{n+=1;document.getElementById('msg').textContent='Tombol ini sudah diklik '+n+' kali. Arahkan ke halaman tujuanmu.';});\n`;
+  }
+  const dark = /gelap|dark/i.test(task) ? ' data-theme="dark"' : '';
+  const html = `<!doctype html>\n<html lang="id"${dark}>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${title}</title>\n<link rel="stylesheet" href="style.css">\n</head>\n<body>\n<main>\n${body}\n${foot}\n</main>\n<script src="script.js"></script>\n</body>\n</html>\n`;
+  return { kind, html, css: BASE_CSS, js };
+}
+
 export function mockResponse({ messages, tools }) {
   const names = new Set((tools || []).map((t) => t.name));
   const first = messages.find((m) => m.role === 'user');
@@ -188,33 +271,28 @@ export function mockResponse({ messages, tools }) {
   if (!names.has('write_file')) {
     return { content: [{ type: 'text', text: `(mock) Diterima: ${short}` }], stop_reason: 'end_turn', usage: null };
   }
-  const esc = short.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const demo = demoProject(task || 'Proyek baru');
+  const label = { cafe: 'halaman kafe dengan menu', calc: 'kalkulator patungan yang bisa dipakai', folio: 'halaman portofolio', todo: 'daftar tugas yang tersimpan', landing: 'halaman pembuka' }[demo.kind];
   const steps = [
     () =>
       use(
         'create_artifact',
         {
           title: 'Rencana',
-          content: `# Rencana\n\nTugas: ${short}\n\n1. Buat halaman utama\n2. Periksa hasil di pratinjau\n3. Tulis ringkasan`,
+          content: `# Rencana\n\nTugas: ${short}\n\nAku bikin ${label}.\n\n1. Tulis gaya dasar dan mode gelap di style.css\n2. Susun halaman di index.html\n3. Tambah interaksi di script.js\n4. Cek pratinjau sampai bersih\n5. Tulis ringkasan`,
         },
-        'Aku susun rencana dulu.',
+        `Oke, aku bikin ${label}. Susun rencana dulu.`,
       ),
-    () =>
-      use(
-        'write_file',
-        {
-          path: 'index.html',
-          content: `<!doctype html>\n<html lang="id"><head><meta charset="utf-8"><title>${esc}</title>\n<style>body{font-family:system-ui;background:#0e1116;color:#e6e9ee;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:32rem;padding:2rem}h1{margin:0 0 .5rem}p{color:#8b95a3}</style></head>\n<body><main><h1>${esc}</h1><p>Dibuat oleh agen tiruan. Hubungkan penyedia AI sungguhan di Pengaturan untuk hasil nyata.</p></main></body></html>\n`,
-        },
-        'Menulis halaman utama.',
-      ),
-    () => use('check_preview', {}, 'Memeriksa pratinjau.'),
+    () => use('write_file', { path: 'style.css', content: demo.css }, 'Mulai dari gaya: warna, huruf, dan mode gelap.'),
+    () => use('write_file', { path: 'index.html', content: demo.html }, 'Sekarang susun halamannya.'),
+    () => use('write_file', { path: 'script.js', content: demo.js }, 'Tambah interaksi biar halamannya hidup.'),
+    () => use('check_preview', {}, 'Cek pratinjau, ada galat atau nggak.'),
     () =>
       use('create_artifact', {
         title: 'Ringkasan',
-        content: `# Ringkasan\n\nHalaman \`index.html\` sudah dibuat untuk: ${short}.\n\nPratinjau diperiksa tanpa galat.`,
+        content: `# Ringkasan\n\nSudah jadi: ${label} untuk "${short}".\n\n- style.css: warna, huruf, mode terang dan gelap\n- index.html: isi halaman\n- script.js: tombol mode gelap dan interaksi\n\nYang masih perlu kamu isi: teks dalam tanda [KURUNG SIKU].\n\nIni hasil agen tiruan. Sambungkan AI sungguhan di Pengaturan untuk isi yang benar-benar sesuai tugas.`,
       }),
   ];
   if (done < steps.length) return steps[done]();
-  return { content: [{ type: 'text', text: 'Selesai. Cek pratinjau dan ringkasan.' }], stop_reason: 'end_turn', usage: null };
+  return { content: [{ type: 'text', text: 'Kelar! Cek pratinjaunya, terus isi teks yang masih di [KURUNG SIKU].' }], stop_reason: 'end_turn', usage: null };
 }

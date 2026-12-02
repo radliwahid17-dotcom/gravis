@@ -4,7 +4,8 @@ import { createAgent, runAgent, followUp, stopAgent, isRunning, runningCount } f
 import { getConfig, pushProject, pullProject } from './api.js';
 import { onChange as onLockChange } from './locks.js';
 import { md, esc } from './md.js';
-import { renderOrbit, colorOf, initials, activity, humanTool } from './orbit.js';
+import { renderOrbit, celebrate, colorOf, initials, activity, humanTool } from './orbit.js';
+import { makeZip } from './zip.js';
 
 const $ = (id) => document.getElementById(id);
 const STATUS_LABEL = { idle: 'siap', running: 'berjalan', done: 'selesai', error: 'galat', stopped: 'berhenti' };
@@ -24,10 +25,42 @@ let previewTimer = null;
 let queued = false;
 let artifactOpen = null;
 const logSeen = new Map();
+const lastStatus = new Map();
+
+function toast(agent, kind) {
+  const c = colorOf(agent, state.agents);
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.style.setProperty('--c', c.bg);
+  el.innerHTML = `<span class="t-ball" aria-hidden="true"></span>
+    <p>${kind === 'done' ? `<b>${esc(agent.name)}</b> kelar. Hasilnya udah siap dicek.` : `<b>${esc(agent.name)}</b> kena galat. Cek lognya, ya.`}</p>
+    <button data-action="toast-open" data-id="${agent.id}" data-kind="${kind}">${kind === 'done' ? 'Lihat hasil' : 'Lihat log'}</button>
+    <button class="t-x" data-action="toast-close" aria-label="Tutup">&times;</button>`;
+  $('toasts').appendChild(el);
+  while ($('toasts').children.length > 3) $('toasts').firstElementChild.remove();
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 300);
+  }, 6500);
+}
+
+// Notifikasi dan perayaan saat status agen berubah dari bekerja ke selesai atau galat.
+function watchStatus() {
+  for (const a of state.agents) {
+    const live = isRunning(a.id) ? 'running' : a.status;
+    const prev = lastStatus.get(a.id);
+    lastStatus.set(a.id, live);
+    if (prev !== 'running' || live === 'running') continue;
+    if (live === 'done') {
+      toast(a, 'done');
+      if (view === 'mission') celebrate($('orbit'), a.id, colorOf(a, state.agents).bg);
+    } else if (live === 'error') toast(a, 'error');
+  }
+}
 let lastDetail = null;
 const phone = matchMedia('(max-width: 760px)');
 const setPlaceholder = () => {
-  $('task').placeholder = phone.matches ? 'Tugas untuk agen baru…' : 'Kirim agen, mis. “Buat landing page kopi dengan mode gelap”';
+  $('task').placeholder = phone.matches ? 'Mau bikin apa?' : 'Mau bikin apa? mis. “landing page kopi dengan mode gelap”';
 };
 phone.addEventListener('change', setPlaceholder);
 setPlaceholder();
@@ -135,10 +168,10 @@ function schedulePreview(force = false) {
 /* ---------- Panduan ---------- */
 const EXAMPLES = ['Buat landing page kopi dengan mode gelap', 'Buat kalkulator tip sederhana', 'Buat halaman portofolio dengan tiga bagian'];
 const STEPS = [
-  ['Tulis tugas', 'Ketik apa yang mau dibuat di kolom perintah, lalu tekan <b>Luncurkan</b>. Tekan <kbd>Ctrl K</kbd> untuk langsung ke kolom itu dari mana saja.'],
-  ['Agen masuk orbit', 'Tiap agen muncul sebagai satelit di sekitar proyekmu. Satelit yang bergerak sedang bekerja, dan garis berwarna di orbitnya menandai file yang sedang ia pegang. Beberapa agen bisa bekerja bersamaan tanpa saling menimpa.'],
-  ['Pantau dan arahkan', 'Klik satelit untuk melihat langkah kerjanya satu per satu. Kirim pesan lanjutan untuk mengarahkan, atau tekan <b>Hentikan</b>.'],
-  ['Cek hasilnya', 'Buka <b>Editor</b> untuk melihat kode dan pratinjau. Kamu bisa mengedit sendiri kapan saja, juga saat agen bekerja.'],
+  ['Tulis tugas', 'Ketik mau bikin apa di kolom perintah, terus tekan <b>Luncurkan</b>. Dari mana aja, tekan <kbd>Ctrl K</kbd> buat langsung ngetik.'],
+  ['Agen masuk orbit', 'Tiap agen jadi satelit yang keluar dari proyekmu. Yang muter cepat lagi kerja, garis berwarna di orbitnya = file yang lagi dia pegang, dan percikan cahaya = dia baru nulis file. Banyak agen bisa kerja barengan tanpa saling timpa.'],
+  ['Pantau dan arahkan', 'Klik satelit buat lihat dia lagi ngapain, langkah demi langkah. Kirim pesan buat ngarahin, atau tekan <b>Hentikan</b> kalau melenceng.'],
+  ['Cek hasilnya', 'Buka <b>Editor</b> buat lihat kode dan pratinjau, edit sendiri kapan aja, atau unduh proyeknya sebagai .zip.'],
 ];
 
 function guideHtml({ inPanel }) {
@@ -148,7 +181,7 @@ function guideHtml({ inPanel }) {
   return `
     <div class="guide">
       <h2>Cara kerja Gravis</h2>
-      <p class="muted">Kamu memberi tugas, agen AI mengerjakannya, kamu memantau dan mengarahkan.</p>
+      <p class="muted">Kamu kasih tugas, agen AI yang ngerjain, kamu tinggal mantau dan ngarahin.</p>
       <ol class="steps">
         ${STEPS.map(
           ([t, d], i) => `<li class="step${inPanel && i === current ? ' current' : ''}${inPanel && i < current ? ' done' : ''}">
@@ -164,7 +197,7 @@ function guideHtml({ inPanel }) {
       }
       ${
         mock
-          ? `<div class="note"><p>Sekarang Gravis memakai <b>agen tiruan</b>, jadi hasilnya cuma contoh. Isi penyedia AI dan kuncinya di Pengaturan untuk hasil sungguhan.</p><button data-action="open-settings" class="ghost">Buka Pengaturan</button></div>`
+          ? `<div class="note"><p>Sekarang masih pakai <b>agen tiruan</b>: halamannya beneran jadi dan bisa dipakai, tapi isinya contoh. Sambungin AI sungguhan di Pengaturan buat hasil yang pas sama tugasmu.</p><button data-action="open-settings" class="ghost">Buka Pengaturan</button></div>`
           : ''
       }
       ${
@@ -172,7 +205,7 @@ function guideHtml({ inPanel }) {
           ? `<p class="ex-label">Coba salah satu:</p><div class="examples">${EXAMPLES.map((e) => `<button class="pill-btn" data-action="example" data-task="${esc(e)}">${esc(e)}</button>`).join('')}</div>`
           : ''
       }
-      ${inPanel && n ? '<p class="muted pick">Klik salah satu satelit di peta untuk melihat langkah kerjanya.</p>' : ''}
+      ${inPanel && n ? '<p class="muted pick">Klik satelit mana aja buat lihat dia lagi ngapain.</p>' : ''}
     </div>`;
 }
 
@@ -203,7 +236,7 @@ function renderAgents() {
   $('project-name').textContent = state.settings.projectId || 'proyek-1';
   $('orbit-sum').textContent = agents.length
     ? `${run.length} bekerja · ${agents.length} agen di orbit${waiting ? ` · ${waiting} menunggu file` : ''}`
-    : 'Kirim agen pertama lewat kolom perintah.';
+    : 'Belum ada agen. Kirim satu, langsung gas.';
 
   const focused = document.activeElement?.dataset?.sat;
   renderOrbit($('orbit'), {
@@ -316,6 +349,7 @@ function renderTop() {
 
 function render() {
   queued = false;
+  watchStatus();
   renderTop();
   if (view !== 'mission') {
     renderFiles();
@@ -423,6 +457,30 @@ const actions = {
     commit();
   },
   'reload-preview': () => schedulePreview(true),
+  'download-zip': () => {
+    const blob = new Blob([makeZip(state.files)], { type: 'application/zip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(state.settings.projectId || 'gravis').replace(/[^\w-]+/g, '-')}.zip`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+  // Pratinjau di tab baru tetap tersekat (iframe sandbox), jadi kode proyek tidak bisa membaca data Gravis.
+  'open-tab': () => {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write('<!doctype html><meta charset="utf-8"><title>Pratinjau · Gravis</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}</style><iframe sandbox="allow-scripts allow-forms allow-modals"></iframe>');
+    w.document.close();
+    w.document.querySelector('iframe').srcdoc = buildPreviewHtml(state.files);
+  },
+  'toast-open': (el) => {
+    state.selectedAgent = el.dataset.id;
+    el.closest('.toast')?.remove();
+    if (el.dataset.kind === 'done') setView(phone.matches ? 'preview' : 'editor');
+    else setView('mission');
+    commit();
+  },
+  'toast-close': (el) => el.closest('.toast')?.remove(),
   device: (el) => {
     device = el.dataset.device;
     $('preview-stage').dataset.device = device;
@@ -495,6 +553,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+$('d-task').addEventListener('click', () => $('d-task').classList.toggle('open'));
 $('followup-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('followup').value.trim();

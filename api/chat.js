@@ -12,7 +12,12 @@ export default async function handler(req, res) {
   }
 
   // Mode tiruan tidak memanggil penyedia AI dan tidak memakai kunci, jadi tidak perlu passcode.
-  if (provider === 'mock') return res.status(200).json(mockResponse({ messages, tools }));
+  if (provider === 'mock') {
+    // Jeda kecil supaya demo terasa seperti agen sungguhan yang sedang bekerja.
+    const delay = Number(process.env.MOCK_DELAY ?? 650);
+    if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    return res.status(200).json(mockResponse({ messages, tools }));
+  }
 
   const auth = checkPasscode(req);
   if (!auth.ok) return res.status(401).json({ error: auth.error, code: 'passcode' });

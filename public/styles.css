@@ -127,7 +127,8 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
 .sats { position: absolute; inset: 0; }
 
 .sat {
-  position: absolute; transform: translate(-50%, -50%) scale(var(--s, 1));
+  --bh: 18px;
+  position: absolute; transform: translate(calc(-1 * var(--bh)), -50%) scale(var(--s, 1)); transform-origin: var(--bh) 50%;
   display: flex; align-items: center; gap: 10px; min-height: 0; padding: 0; border: 0; background: none; border-radius: 0;
   transition: opacity 200ms var(--ease);
 }
@@ -137,8 +138,11 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
 .sat:active .ball { transform: scale(.96); }
 .sat .tag { transition: transform 220ms var(--ease), border-color 220ms var(--ease); }
 .sat:hover .tag { transform: translateX(3px); border-color: color-mix(in srgb, var(--c) 45%, transparent); }
-.sat.left:hover .tag { transform: translateX(-3px); }
+.sat.right:hover .tag { transform: translateX(-3px); }
 .sat.launching .tag { opacity: 0; }
+/* Label hanya untuk agen yang bekerja, dipilih, atau disorot supaya peta tidak berantakan. */
+.sat:not(.running):not(.on):not(:hover):not(:focus-visible) .tag { opacity: 0; pointer-events: none; }
+.sat .tag { transition: transform 220ms var(--ease), border-color 220ms var(--ease), opacity 220ms var(--ease); }
 .sat.launching .ball { box-shadow: 0 0 22px 6px color-mix(in srgb, var(--c) 60%, transparent); }
 .sat.back { opacity: .82; }
 .ball {
@@ -163,8 +167,8 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
   padding: 5px 10px; border-radius: 10px; background: rgba(11, 10, 8, .72); border: 1px solid rgba(237, 232, 223, .08);
   backdrop-filter: blur(6px);
 }
-.sat.left { flex-direction: row-reverse; }
-.sat.left .tag { text-align: right; }
+.sat.right { flex-direction: row-reverse; transform: translate(calc(-100% + var(--bh)), -50%) scale(var(--s, 1)); transform-origin: calc(100% - var(--bh)) 50%; }
+.sat.right .tag { text-align: right; }
 .tag-name { font-weight: 600; font-size: 13px; }
 .tag-act { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sat.running .tag-act { color: color-mix(in srgb, var(--c) 70%, var(--text)); }
@@ -223,6 +227,8 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
 .status.done { color: var(--ok); }
 .status.error { color: var(--err); }
 .detail-head > p { margin: 0; line-height: 1.5; }
+#d-task { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+#d-task.open { -webkit-line-clamp: unset; }
 .detail-actions { display: flex; gap: 8px; flex: none; }
 .held { margin: 0; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .artifacts { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -343,6 +349,30 @@ code { font-family: var(--mono); font-size: .9em; background: var(--raised); bor
 .stage[data-device="hp"] { padding: 16px 0; }
 .stage[data-device="hp"] iframe { width: 390px; max-width: 100%; border-radius: 22px; box-shadow: 0 0 0 8px #1C1914, 0 0 0 9px var(--line-3); }
 
+/* ---------- Efek & notifikasi ---------- */
+.fx { position: absolute; inset: 0; pointer-events: none; }
+.burst { position: absolute; width: 0; height: 0; z-index: 6; }
+.burst::before { content: ""; position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--c); animation: ring-pop 900ms var(--ease) forwards; }
+@keyframes ring-pop { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+.burst i { position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); transform: rotate(var(--a)) translateX(0); animation: shoot 900ms var(--ease) forwards; }
+@keyframes shoot { to { transform: rotate(var(--a)) translateX(46px) scale(.3); opacity: 0; } }
+.files-actions { display: flex; gap: 6px; }
+
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; pointer-events: none; }
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100vw - 32px));
+  padding: 10px 10px 10px 14px; border-radius: var(--r); background: #1C1914; border: 1px solid var(--line-3);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .5); animation: toast-in 420ms var(--ease-in);
+}
+.toast.out { animation: toast-out 280ms var(--ease) forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(24px); } }
+.toast p { margin: 0; flex: 1; font-size: 13.5px; }
+.toast.error { border-color: color-mix(in srgb, var(--err) 45%, transparent); }
+.t-ball { width: 14px; height: 14px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 35%, #fff 0%, var(--c) 40%, color-mix(in srgb, var(--c) 40%, #000) 100%); }
+.toast button { min-height: 36px; font-size: 13px; }
+.t-x { width: 36px; padding: 0; background: transparent; border: 0; color: var(--muted); font-size: 18px; }
+
 /* ---------- Bottom nav (HP) ---------- */
 .bottom-nav { display: none; }
 
@@ -388,6 +418,7 @@ dialog input, dialog select { min-height: 44px; background: var(--raised); borde
   .orbit { aspect-ratio: 350 / 260; max-height: none; }
   .tag { display: none; }
   .ball { width: 40px; height: 40px; }
+  .sat { --bh: 20px; }
   .sun-label { top: calc(50% + 15%); }
   .hud { left: 12px; bottom: 10px; gap: 12px; }
   .detail-col { flex: none; max-width: none; }
@@ -405,6 +436,8 @@ dialog input, dialog select { min-height: 44px; background: var(--raised); borde
   body[data-view="preview"] .preview { flex: 1; height: auto; min-height: 70vh; }
   .device { display: none; }
 
+  .toasts { left: 12px; right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); align-items: stretch; }
+  .toast { max-width: none; }
   .bottom-nav {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 11;
     padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);

@@ -75,6 +75,7 @@ export function commit() {
 }
 
 function save() {
+  saveTimer = null;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
     saveError = null;
@@ -84,6 +85,20 @@ function save() {
 }
 
 export const getSaveError = () => saveError;
+
+// Simpan langsung saat tab ditutup, disembunyikan, atau dimuat ulang supaya ketikan terakhir tidak hilang.
+function flush() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  save();
+}
+if (typeof window !== 'undefined') {
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flush();
+  });
+}
 
 export function nextId(prefix) {
   state.seq += 1;

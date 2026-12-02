@@ -28,7 +28,7 @@ test('fromOpenAIResponse membaca tool_calls dan argumen rusak', () => {
 test('mock menjalankan skenario lalu selesai', () => {
   const messages = [{ role: 'user', content: 'buat halaman <b>' }];
   const seen = [];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     const r = mockResponse({ messages, tools: [...tools, { name: 'check_preview' }, { name: 'create_artifact' }] });
     const use = r.content.find((b) => b.type === 'tool_use');
     if (!use) break;
@@ -36,7 +36,24 @@ test('mock menjalankan skenario lalu selesai', () => {
     messages.push({ role: 'assistant', content: r.content });
     messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, content: 'ok' }] });
   }
-  assert.deepEqual(seen, ['create_artifact', 'write_file', 'check_preview', 'create_artifact']);
+  assert.deepEqual(seen, ['create_artifact', 'write_file', 'write_file', 'write_file', 'check_preview', 'create_artifact']);
+});
+
+test('mock memilih jenis halaman dari tugas', () => {
+  const html = (task) => {
+    const messages = [{ role: 'user', content: task }];
+    for (let i = 0; i < 3; i += 1) {
+      const r = mockResponse({ messages, tools });
+      const use = r.content.find((b) => b.type === 'tool_use');
+      if (use.name === 'write_file' && use.input.path === 'index.html') return use.input.content;
+      messages.push({ role: 'assistant', content: r.content });
+      messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, content: 'ok' }] });
+    }
+    return '';
+  };
+  assert.match(html('Buat kalkulator tip'), /id="total"/);
+  assert.match(html('Landing page kopi'), /aria-label="Menu"/);
+  assert.match(html('Landing page kopi dengan mode gelap'), /data-theme="dark"/);
 });
 
 test('mock meng-escape tugas di HTML yang ditulis', () => {
@@ -44,10 +61,13 @@ test('mock meng-escape tugas di HTML yang ditulis', () => {
     { role: 'user', content: '<script>x</script>' },
     { role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'create_artifact', input: {} }] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: 'ok' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'b', name: 'write_file', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'b', content: 'ok' }] },
   ];
   const r = mockResponse({ messages, tools });
   const use = r.content.find((b) => b.type === 'tool_use');
   assert.equal(use.name, 'write_file');
+  assert.equal(use.input.path, 'index.html');
   assert.ok(!use.input.content.includes('<script>x'));
   assert.ok(use.input.content.includes('&lt;script&gt;'));
 });
@@ -156,4 +176,21 @@ test('anthropic tidak menerima field extra_content', async () => {
   const fake = async (url, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ content: [], stop_reason: 'end_turn' })); };
   await callProvider({ provider: 'anthropic', model: 'm', apiKey: 'K', messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'f', input: {}, extra_content: { x: 1 } }] }] }, fake);
   assert.equal(sent.messages[0].content[0].extra_content, undefined);
+});
+
+test('skrip demo tiruan tidak memakai localStorage tanpa pengaman', () => {
+  for (const task of ['kalkulator tip', 'kopi', 'portofolio', 'todo list', 'apa saja']) {
+    const messages = [{ role: 'user', content: task }];
+    let js = '';
+    for (let i = 0; i < 5 && !js; i += 1) {
+      const r = mockResponse({ messages, tools });
+      const use = r.content.find((b) => b.type === 'tool_use');
+      if (use.input.path === 'script.js') js = use.input.content;
+      messages.push({ role: 'assistant', content: r.content });
+      messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, content: 'ok' }] });
+    }
+    assert.ok(js, task);
+    assert.equal(js.match(/localStorage/g).length, 2, task);
+    assert.doesNotThrow(() => new Function(js), task);
+  }
 });

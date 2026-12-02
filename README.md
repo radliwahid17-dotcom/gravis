@@ -6,14 +6,15 @@ Platform pengembangan berbasis agen, terinspirasi Google Antigravity. Satu tempa
 - **Mission Control (peta orbit)**: tiap agen tampil sebagai satelit yang mengorbit proyek; garis terang di orbit menandai file yang dipegangnya. Luncurkan beberapa agen sekaligus, pantau langkahnya, baca artifact (rencana dan ringkasan), kirim pesan lanjutan atau hentikan.
 - **Agen tidak saling menimpa**: agen yang mengubah sebuah file memegangnya sampai selesai. Agen lain menunggu, lalu diberi tahu untuk mengerjakan bagian lain bila terlalu lama. File yang sedang dipegang ditandai di daftar file.
 - **Agen memakai alat sungguhan**: baca/tulis/edit file, jalankan JavaScript di sandbox, dan `check_preview` yang memuat halaman lalu melaporkan galat. Agen memverifikasi kerjanya sendiri.
-- **Banyak penyedia model**: Anthropic, OpenAI, Google Gemini, OpenRouter, plus mode Tiruan untuk mencoba tanpa kunci.
+- **Banyak penyedia model**: Anthropic, OpenAI, Google Gemini, OpenRouter, plus mode Tiruan yang membuat halaman demo sungguhan (kafe, kalkulator, portofolio, daftar tugas) tanpa kunci dan tanpa passcode.
+- **Unduh proyek** sebagai .zip, dan buka pratinjau di tab baru (tetap tersekat).
 - **Tanpa dependensi dan tanpa build**: JavaScript murni (ES modules) dan fungsi serverless Node.
 
 ## Jalankan lokal
 
 ```bash
 node server.js          # http://localhost:3000
-npm test                # 28 tes
+npm test                # 31 tes
 ```
 
 Buka aplikasi, pilih penyedia **Tiruan** untuk melihat alurnya. Untuk model sungguhan, buka **Pengaturan**, pilih penyedia, isi nama model persis dari penyedia, dan isi kunci API.
@@ -42,6 +43,8 @@ public/            antarmuka (index.html, styles.css, js/)
   js/tools.js      alat agen (file, run_js, check_preview, artifact)
   js/locks.js      kepemilikan file antar-agen
   js/orbit.js      peta orbit di Mission Control
+  js/sky.js        matahari dan langit (shader WebGL)
+  js/zip.js        unduh proyek sebagai .zip
   js/sandbox.js    Worker dan iframe tersekat untuk menjalankan kode
 api/chat.js        satu giliran model, diterjemahkan ke tiap penyedia
 api/sync.js        simpan/muat proyek di Supabase
