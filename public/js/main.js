@@ -118,6 +118,45 @@ function schedulePreview(force = false) {
   );
 }
 
+/* ---------- Panduan ---------- */
+const EXAMPLES = ['Buat landing page kopi dengan mode gelap', 'Buat kalkulator tip sederhana', 'Buat halaman portofolio dengan tiga bagian'];
+const STEPS = [
+  ['Tulis tugas', 'Ketik apa yang mau dibuat di kolom perintah, lalu tekan <b>Luncurkan</b>. Tekan <kbd>Ctrl K</kbd> untuk langsung ke kolom itu dari mana saja.'],
+  ['Agen masuk orbit', 'Tiap agen muncul sebagai satelit di sekitar proyekmu. Satelit yang bergerak sedang bekerja, dan garis berwarna di orbitnya menandai file yang sedang ia pegang. Beberapa agen bisa bekerja bersamaan tanpa saling menimpa.'],
+  ['Pantau dan arahkan', 'Klik satelit untuk melihat langkah kerjanya satu per satu. Kirim pesan lanjutan untuk mengarahkan, atau tekan <b>Hentikan</b>.'],
+  ['Cek hasilnya', 'Buka <b>Editor</b> untuk melihat kode dan pratinjau. Kamu bisa mengedit sendiri kapan saja, juga saat agen bekerja.'],
+];
+
+function guideHtml({ inPanel }) {
+  const n = state.agents.length;
+  const current = !n ? 0 : 2;
+  const mock = state.settings.provider === 'mock';
+  return `
+    <div class="guide">
+      <h2>Cara kerja Gravis</h2>
+      <p class="muted">Kamu memberi tugas, agen AI mengerjakannya, kamu memantau dan mengarahkan.</p>
+      <ol class="steps">
+        ${STEPS.map(
+          ([t, d], i) => `<li class="step${inPanel && i === current ? ' current' : ''}${inPanel && i < current ? ' done' : ''}">
+            <span class="step-n" aria-hidden="true">${inPanel && i < current ? '&#10003;' : i + 1}</span>
+            <div><p class="step-t">${t}</p><p class="step-d">${d}</p></div>
+          </li>`,
+        ).join('')}
+      </ol>
+      ${
+        mock
+          ? `<div class="note"><p>Sekarang Gravis memakai <b>agen tiruan</b>, jadi hasilnya cuma contoh. Isi penyedia AI dan kuncinya di Pengaturan untuk hasil sungguhan.</p><button data-action="open-settings" class="ghost">Buka Pengaturan</button></div>`
+          : ''
+      }
+      ${
+        inPanel && !n
+          ? `<p class="ex-label">Coba salah satu:</p><div class="examples">${EXAMPLES.map((e) => `<button class="pill-btn" data-action="example" data-task="${esc(e)}">${esc(e)}</button>`).join('')}</div>`
+          : ''
+      }
+      ${inPanel && n ? '<p class="muted pick">Klik salah satu satelit di peta untuk melihat langkah kerjanya.</p>' : ''}
+    </div>`;
+}
+
 /* ---------- Mission control ---------- */
 function flightItems(agent) {
   const items = [];
@@ -159,10 +198,9 @@ function renderAgents() {
 
   const steps = agents.reduce((n, a) => n + a.steps, 0);
   const errs = agents.filter((a) => a.status === 'error').length;
-  $('stats').innerHTML = `
-    <div class="stat"><p>Sedang bekerja</p><strong>${run.length}</strong></div>
-    <div class="stat"><p>Langkah selesai</p><strong>${steps}</strong></div>
-    <div class="stat"><p>${errs ? 'Agen bergalat' : 'Artifact'}</p><strong class="${errs ? 'bad' : ''}">${errs || state.artifacts.length}</strong></div>`;
+  $('stats').innerHTML = agents.length
+    ? `<span><strong>${run.length}</strong> bekerja</span><span><strong>${steps}</strong> langkah</span><span><strong>${state.artifacts.length}</strong> artifact</span>${errs ? `<span class="bad"><strong>${errs}</strong> galat</span>` : ''}`
+    : '';
 
   $('agent-list').innerHTML = [...agents]
     .reverse()
@@ -180,7 +218,10 @@ function renderAgents() {
   const agent = agentOf(state.selectedAgent);
   $('agent-detail').hidden = !agent;
   $('empty-detail').hidden = Boolean(agent);
-  if (!agent) return;
+  if (!agent) {
+    $('empty-detail').innerHTML = guideHtml({ inPanel: true });
+    return;
+  }
 
   const live = isRunning(agent.id);
   const c = colorOf(agent, agents);
@@ -312,8 +353,18 @@ async function cloud(kind) {
 const actions = {
   view: (el) => setView(el.dataset.view),
   'open-settings': () => {
+    if ($('guide').open) $('guide').close();
     fillSettings();
     $('settings').showModal();
+  },
+  'open-guide': () => {
+    $('guide-body').innerHTML = guideHtml({ inPanel: false });
+    $('guide').showModal();
+  },
+  example: (el) => {
+    if (view !== 'mission') setView('mission');
+    $('task').value = el.dataset.task;
+    $('task').focus();
   },
   'open-file': (el) => {
     state.openFile = el.dataset.path;

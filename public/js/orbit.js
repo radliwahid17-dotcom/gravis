@@ -1,6 +1,7 @@
-// Peta orbit: proyek di tengah, tiap agen jadi satelit di salah satu cincin.
+// Peta orbit: proyek jadi matahari di tengah, tiap agen jadi satelit di salah satu cincin.
 // Satelit yang sedang bekerja bergerak pelan; garis terang di cincin = file yang dipegangnya.
 import { esc } from './md.js';
+import { createSky } from './sky.js';
 
 const COLORS = ['#F2B441', '#7FB2FF', '#6FD39B', '#E88B6B', '#C4A2FF', '#5FD1C9'];
 const INK = ['#1B1305', '#071426', '#06200F', '#2A0F06', '#1A0B33', '#04211F'];
@@ -21,6 +22,7 @@ const seen = new Set();
 let els = [];
 let raf = 0;
 let last = 0;
+let sky = null;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 export function colorOf(agent, agents) {
@@ -72,11 +74,24 @@ function arcPath(ring, a, len) {
   return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${rx} ${ry} 0 ${len > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
 }
 
+// Satelit di belakang matahari (atas) tampak lebih kecil dan redup; di depan (bawah) lebih besar.
+// Sorot cahaya bola selalu menghadap matahari.
 function place(e) {
   const [x, y] = pt(e.ring, e.angle);
-  e.btn.style.left = `${(x / W) * 100}%`;
-  e.btn.style.top = `${(y / H) * 100}%`;
-  e.btn.classList.toggle('below', y > CY);
+  const ry = RINGS[e.ring][1];
+  const depth = (y - CY) / ry; // -1 belakang, 1 depan
+  const dx = CX - x;
+  const dy = CY - y;
+  const len = Math.hypot(dx, dy) || 1;
+  const st = e.btn.style;
+  st.left = `${(x / W) * 100}%`;
+  st.top = `${(y / H) * 100}%`;
+  st.setProperty('--s', (0.86 + 0.16 * (depth + 1) / 2).toFixed(3));
+  st.setProperty('--lx', `${(50 + (dx / len) * 26).toFixed(1)}%`);
+  st.setProperty('--ly', `${(50 + (dy / len) * 26).toFixed(1)}%`);
+  st.zIndex = String(depth > 0 ? 5 : 3);
+  e.btn.classList.toggle('back', depth < -0.2);
+  e.btn.classList.toggle('left', x < CX - 40);
   if (e.arc) e.arc.setAttribute('d', arcPath(e.ring, e.angle, e.len));
 }
 
@@ -101,10 +116,30 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) startLoop();
 });
 
+const half = (rx, ry, front) =>
+  front ? `M ${CX + rx} ${CY} A ${rx} ${ry} 0 0 1 ${CX - rx} ${CY}` : `M ${CX - rx} ${CY} A ${rx} ${ry} 0 0 1 ${CX + rx} ${CY}`;
+
+function scaffold(root) {
+  root.innerHTML = `
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <div class="sun-fallback" aria-hidden="true"></div>
+    <svg class="orbit-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      ${RINGS.map(([rx, ry], i) => `<path class="ring back${i === 2 ? ' outer' : ''}" d="${half(rx, ry, false)}"/><path class="ring front${i === 2 ? ' outer' : ''}" d="${half(rx, ry, true)}"/>`).join('')}
+      <g class="arcs"></g>
+    </svg>
+    <p class="sun-label"></p>
+    <div class="sats"></div>`;
+  sky = createSky(root.querySelector('.sky'));
+  root.classList.toggle('no-gl', !sky);
+}
+
 export function renderOrbit(root, { agents, locks, selected, isRunning, fileCount }) {
+  if (!root.querySelector('.sats')) scaffold(root);
   const held = {};
   for (const [path, id] of Object.entries(locks || {})) (held[id] ||= []).push(path);
   const anyRunning = agents.some((a) => isRunning(a.id));
+  sky?.setLive(anyRunning);
+  root.classList.toggle('live', anyRunning);
 
   const sats = agents.map((a, i) => {
     const ring = i % RINGS.length;
@@ -115,28 +150,23 @@ export function renderOrbit(root, { agents, locks, selected, isRunning, fileCoun
     return { a, ring, running, waiting, act, c: colorOf(a, agents), files: held[a.id] || [] };
   });
 
-  const arcs = sats
+  root.querySelector('.arcs').innerHTML = sats
     .filter((s) => s.files.length)
-    .map((s) => `<path class="arc" data-arc="${s.a.id}" stroke="${s.c.bg}"/>`)
+    .map((s) => `<path class="arc" data-arc="${s.a.id}" stroke="${s.c.bg}" style="--c:${s.c.bg}"/>`)
     .join('');
+  root.querySelector('.sun-label').textContent = `${fileCount} file${agents.length ? '' : ' · belum ada agen di orbit'}`;
 
-  root.innerHTML = `
-    <svg class="orbit-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-      ${RINGS.map(([rx, ry], i) => `<ellipse cx="${CX}" cy="${CY}" rx="${rx}" ry="${ry}" class="ring${i === 2 ? ' outer' : ''}"/>`).join('')}
-      ${arcs}
-    </svg>
-    <div class="sun${anyRunning ? ' live' : ''}"><span class="sun-core"></span></div>
-    <p class="sun-label">${fileCount} file${agents.length ? '' : ' &middot; belum ada agen di orbit'}</p>
-    ${sats
-      .map(
-        (s) => `<button class="sat${s.running ? ' running' : ''}${s.waiting ? ' waiting' : ''}${s.a.id === selected ? ' on' : ''}${seen.has(s.a.id) ? '' : ' fresh'}"
-          data-action="select-agent" data-id="${s.a.id}" data-sat="${s.a.id}" style="--c:${s.c.bg}"
+  root.querySelector('.sats').innerHTML = sats
+    .map((s) => {
+      const lit = s.running || s.a.status === 'done';
+      return `<button class="sat${s.running ? ' running' : ''}${s.waiting ? ' waiting' : ''}${lit ? '' : ' dim'}${s.a.id === selected ? ' on' : ''}${seen.has(s.a.id) ? '' : ' fresh'}"
+          data-action="select-agent" data-id="${s.a.id}" data-sat="${s.a.id}" style="--c:${s.c.bg};--ink:${s.c.ink}"
           aria-label="${esc(s.a.name)}, ${esc(s.act)}" aria-current="${s.a.id === selected}">
-          <span class="av" style="background:${s.running || s.a.status === 'done' ? s.c.bg : '#2B2721'};color:${s.running || s.a.status === 'done' ? s.c.ink : '#EDE8DF'}">${esc(initials(s.a))}</span>
-          <span class="sat-txt"><span class="sat-name">${esc(s.a.name)}</span><span class="sat-act">${esc(s.act)}</span></span>
-        </button>`,
-      )
-      .join('')}`;
+          <span class="ball"><span class="ball-txt">${esc(initials(s.a))}</span></span>
+          <span class="tag"><span class="tag-name">${esc(s.a.name)}</span><span class="tag-act">${esc(s.act)}</span></span>
+        </button>`;
+    })
+    .join('');
 
   for (const s of sats) seen.add(s.a.id);
   els = sats.map((s) => ({

@@ -29,6 +29,10 @@
       <button type="submit" class="primary">Luncurkan</button>
     </form>
     <span id="provider-pill" class="provider"></span>
+    <button data-action="open-guide" class="ghost help-btn" aria-label="Cara kerja Gravis">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg>
+      <span class="help-txt">Cara kerja</span>
+    </button>
     <button data-action="open-settings" class="ghost settings-btn" aria-label="Pengaturan">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       <span class="settings-txt">Pengaturan</span>
@@ -41,8 +45,10 @@
         <h1>Proyek <span id="project-name" class="acc"></span></h1>
         <p id="orbit-sum" class="muted"></p>
       </div>
-      <div id="orbit" class="orbit"></div>
-      <div id="stats" class="stats"></div>
+      <div class="orbit">
+        <div id="orbit" class="orbit-stage"></div>
+        <div id="stats" class="hud" aria-label="Ringkasan"></div>
+      </div>
       <div id="agent-list" class="agent-list" aria-label="Daftar agen"></div>
     </section>
 
@@ -65,10 +71,7 @@
           <button type="submit" class="light">Kirim</button>
         </form>
       </div>
-      <div id="empty-detail" class="empty">
-        <svg width="56" height="56" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="4" fill="#3A352D"/><ellipse cx="13" cy="13" rx="11.5" ry="4.2" fill="none" stroke="#3A352D" stroke-width="1" transform="rotate(-24 13 13)"/></svg>
-        <p>Pilih satelit di peta, atau kirim agen baru lewat kolom perintah di atas.</p>
-      </div>
+      <div id="empty-detail" class="guide-wrap"></div>
     </aside>
   </main>
 
@@ -108,6 +111,11 @@
     <button data-action="view" data-view="editor" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6"/></svg>Editor</button>
     <button data-action="view" data-view="preview" class="tab"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>Pratinjau</button>
   </nav>
+
+  <dialog id="guide" aria-label="Cara kerja Gravis">
+    <div id="guide-body" class="guide-dialog"></div>
+    <form method="dialog" class="row end guide-close"><button class="light">Mengerti</button></form>
+  </dialog>
 
   <dialog id="settings">
     <form method="dialog" id="settings-form">
