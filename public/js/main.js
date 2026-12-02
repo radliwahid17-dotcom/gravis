@@ -24,6 +24,7 @@ let previewTimer = null;
 let queued = false;
 let artifactOpen = null;
 const logSeen = new Map();
+let lastDetail = null;
 const phone = matchMedia('(max-width: 760px)');
 const setPlaceholder = () => {
   $('task').placeholder = phone.matches ? 'Tugas untuk agen baru…' : 'Kirim agen, mis. “Buat landing page kopi dengan mode gelap”';
@@ -82,7 +83,17 @@ function renderCode() {
   $('file-title').textContent = name || 'Tidak ada file';
   code.disabled = !name;
   const value = name ? state.files[name] ?? '' : '';
-  if (code.value !== value && document.activeElement !== code) code.value = value;
+  if (code.value !== value && document.activeElement !== code) {
+    const holder0 = agentOf((state.locks || {})[name]);
+    if (holder0 && code.dataset.file === name) {
+      const box = code.closest('.code');
+      box.style.setProperty('--flash', colorOf(holder0, state.agents).bg);
+      box.classList.add('flash');
+      clearTimeout(box._t);
+      box._t = setTimeout(() => box.classList.remove('flash'), 700);
+    }
+    code.value = value;
+  }
   if (code.dataset.file !== (name || '')) {
     code.value = value;
     code.dataset.file = name || '';
@@ -112,7 +123,10 @@ function schedulePreview(force = false) {
       const html = buildPreviewHtml(state.files);
       if (!force && html === lastPreview) return;
       lastPreview = html;
-      $('preview-frame').srcdoc = html;
+      const f = $('preview-frame');
+      f.classList.add('loading');
+      f.onload = () => f.classList.remove('loading');
+      f.srcdoc = html;
     },
     force ? 0 : 500,
   );
@@ -219,8 +233,21 @@ function renderAgents() {
   $('agent-detail').hidden = !agent;
   $('empty-detail').hidden = Boolean(agent);
   if (!agent) {
-    $('empty-detail').innerHTML = guideHtml({ inPanel: true });
+    const html = guideHtml({ inPanel: true });
+    if ($('empty-detail').dataset.html !== html) {
+      const again = Boolean($('empty-detail').dataset.html);
+      $('empty-detail').dataset.html = html;
+      $('empty-detail').innerHTML = html;
+      if (again) $('empty-detail').firstElementChild.classList.add('still');
+    }
+    lastDetail = null;
     return;
+  }
+  if (lastDetail !== agent.id) {
+    lastDetail = agent.id;
+    $('agent-detail').classList.remove('enter');
+    void $('agent-detail').offsetWidth;
+    $('agent-detail').classList.add('enter');
   }
 
   const live = isRunning(agent.id);
@@ -444,6 +471,10 @@ $('launch-form').addEventListener('submit', (e) => {
   if (!task) return;
   $('task').value = '';
   const agent = createAgent(task);
+  const form = $('launch-form');
+  form.classList.remove('sent');
+  void form.offsetWidth;
+  form.classList.add('sent');
   if (view !== 'mission') setView('mission');
   runAgent(agent.id);
 });

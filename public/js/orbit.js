@@ -15,7 +15,7 @@ const RINGS = [
   [292, 172],
 ];
 const GOLDEN = 2.399963;
-const SPEED = (Math.PI * 2) / 90; // satu putaran per 90 detik di cincin dalam
+const SPEED = (Math.PI * 2) / 60; // satu putaran per 60 detik di cincin dalam saat bekerja
 
 const angles = new Map();
 const seen = new Set();
@@ -23,6 +23,15 @@ let els = [];
 let raf = 0;
 let last = 0;
 let sky = null;
+let firstRender = true;
+const launches = new Map(); // agentId -> waktu mulai meluncur dari matahari
+const writes = new Map(); // agentId -> jumlah tulisan file yang sudah dilihat
+let sparks = []; // percikan yang terbang dari satelit ke matahari saat agen menulis file
+let sparkLayer = null;
+const IDLE = 0.45; // satelit diam tetap melayang pelan
+const LAUNCH_MS = 1100;
+const SPARK_MS = 750;
+const WRITE_TOOLS = /^(write_file|edit_file|delete_file) /;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 export function colorOf(agent, agents) {
@@ -76,8 +85,21 @@ function arcPath(ring, a, len) {
 
 // Satelit di belakang matahari (atas) tampak lebih kecil dan redup; di depan (bawah) lebih besar.
 // Sorot cahaya bola selalu menghadap matahari.
-function place(e) {
-  const [x, y] = pt(e.ring, e.angle);
+function launchK(e, now) {
+  const t0 = launches.get(e.id);
+  if (t0 == null) return 1;
+  const p = Math.min(1, (now - t0) / LAUNCH_MS);
+  if (p >= 1) launches.delete(e.id);
+  return 1 - Math.pow(1 - p, 3);
+}
+
+function place(e, now = performance.now()) {
+  const k = launchK(e, now);
+  let [x, y] = pt(e.ring, e.angle);
+  x = CX + (x - CX) * k;
+  y = CY + (y - CY) * k;
+  e.x = x;
+  e.y = y;
   const ry = RINGS[e.ring][1];
   const depth = (y - CY) / ry; // -1 belakang, 1 depan
   const dx = CX - x;
@@ -86,25 +108,53 @@ function place(e) {
   const st = e.btn.style;
   st.left = `${(x / W) * 100}%`;
   st.top = `${(y / H) * 100}%`;
-  st.setProperty('--s', (0.86 + 0.16 * (depth + 1) / 2).toFixed(3));
+  st.setProperty('--s', ((0.86 + 0.16 * (depth + 1) / 2) * (0.35 + 0.65 * k)).toFixed(3));
   st.setProperty('--lx', `${(50 + (dx / len) * 26).toFixed(1)}%`);
   st.setProperty('--ly', `${(50 + (dy / len) * 26).toFixed(1)}%`);
   st.zIndex = String(depth > 0 ? 5 : 3);
   e.btn.classList.toggle('back', depth < -0.2);
   e.btn.classList.toggle('left', x < CX - 40);
-  if (e.arc) e.arc.setAttribute('d', arcPath(e.ring, e.angle, e.len));
+  if (e.arc) {
+    e.arc.setAttribute('d', arcPath(e.ring, e.angle, e.len));
+    e.arc.style.opacity = k < 1 ? '0' : '';
+  }
+  e.btn.classList.toggle('launching', k < 1);
+}
+
+function drawSparks(now) {
+  if (!sparkLayer) return;
+  sparks = sparks.filter((sp) => now - sp.t0 < SPARK_MS);
+  for (const sp of sparks) {
+    const src = els.find((e) => e.id === sp.id);
+    if (!src) continue;
+    const p = Math.max(0, (now - sp.t0) / SPARK_MS);
+    const q = p * p * (3 - 2 * p);
+    // Lengkung kecil: titik kontrol digeser tegak lurus arah ke matahari.
+    const mx = (src.x + CX) / 2 + (CY - src.y) * 0.25;
+    const my = (src.y + CY) / 2 + (src.x - CX) * 0.25;
+    const x = (1 - q) * (1 - q) * src.x + 2 * (1 - q) * q * mx + q * q * CX;
+    const y = (1 - q) * (1 - q) * src.y + 2 * (1 - q) * q * my + q * q * CY;
+    sp.el.setAttribute('cx', x.toFixed(1));
+    sp.el.setAttribute('cy', y.toFixed(1));
+    sp.el.setAttribute('opacity', String(p < 0.85 ? 1 : (1 - p) / 0.15));
+    if (p >= 0.92 && !sp.hit) {
+      sp.hit = true;
+      sky?.flare();
+    }
+  }
+  for (const el of [...sparkLayer.children]) if (!sparks.some((sp) => sp.el === el)) el.remove();
 }
 
 function tick(t) {
   const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
   last = t;
   for (const e of els) {
-    if (!e.moving) continue;
-    e.angle += (SPEED * dt) / (1 + e.ring * 0.6);
+    if (!e.waiting) e.angle += ((e.moving ? 1 : IDLE) * SPEED * dt) / (1 + e.ring * 0.6);
     angles.set(e.id, e.angle);
-    place(e);
+    place(e, t);
   }
-  raf = els.some((e) => e.moving) && !document.hidden ? requestAnimationFrame(tick) : 0;
+  drawSparks(t);
+  raf = (els.length || sparks.length) && !document.hidden ? requestAnimationFrame(tick) : 0;
 }
 
 function startLoop() {
@@ -124,12 +174,14 @@ function scaffold(root) {
     <canvas class="sky" aria-hidden="true"></canvas>
     <div class="sun-fallback" aria-hidden="true"></div>
     <svg class="orbit-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-      ${RINGS.map(([rx, ry], i) => `<path class="ring back${i === 2 ? ' outer' : ''}" d="${half(rx, ry, false)}"/><path class="ring front${i === 2 ? ' outer' : ''}" d="${half(rx, ry, true)}"/>`).join('')}
+      ${RINGS.map(([rx, ry], i) => `<path class="ring back${i === 2 ? ' outer' : ''}"${i === 2 ? '' : ' pathLength="1"'} d="${half(rx, ry, false)}"/><path class="ring front${i === 2 ? ' outer' : ''}"${i === 2 ? '' : ' pathLength="1"'} d="${half(rx, ry, true)}"/>`).join('')}
       <g class="arcs"></g>
+      <g class="sparks"></g>
     </svg>
     <p class="sun-label"></p>
     <div class="sats"></div>`;
   sky = createSky(root.querySelector('.sky'));
+  sparkLayer = root.querySelector('.sparks');
   root.classList.toggle('no-gl', !sky);
 }
 
@@ -159,7 +211,7 @@ export function renderOrbit(root, { agents, locks, selected, isRunning, fileCoun
   root.querySelector('.sats').innerHTML = sats
     .map((s) => {
       const lit = s.running || s.a.status === 'done';
-      return `<button class="sat${s.running ? ' running' : ''}${s.waiting ? ' waiting' : ''}${lit ? '' : ' dim'}${s.a.id === selected ? ' on' : ''}${seen.has(s.a.id) ? '' : ' fresh'}"
+      return `<button class="sat${s.running ? ' running' : ''}${s.waiting ? ' waiting' : ''}${lit ? '' : ' dim'}${s.a.id === selected ? ' on' : ''}"
           data-action="select-agent" data-id="${s.a.id}" data-sat="${s.a.id}" style="--c:${s.c.bg};--ink:${s.c.ink}"
           aria-label="${esc(s.a.name)}, ${esc(s.act)}" aria-current="${s.a.id === selected}">
           <span class="ball"><span class="ball-txt">${esc(initials(s.a))}</span></span>
@@ -168,16 +220,34 @@ export function renderOrbit(root, { agents, locks, selected, isRunning, fileCoun
     })
     .join('');
 
-  for (const s of sats) seen.add(s.a.id);
+  const now = performance.now();
+  for (const s of sats) {
+    if (!seen.has(s.a.id) && !firstRender) launches.set(s.a.id, now);
+    seen.add(s.a.id);
+    const n = s.a.log.filter((l) => l.kind === 'tool' && WRITE_TOOLS.test(l.text)).length;
+    const before = writes.get(s.a.id);
+    if (before != null && n > before && !reduced.matches) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      el.setAttribute('r', '3.2');
+      el.setAttribute('class', 'spark');
+      el.setAttribute('fill', s.c.bg);
+      el.style.setProperty('--c', s.c.bg);
+      sparkLayer.appendChild(el);
+      sparks.push({ id: s.a.id, t0: now, el });
+    }
+    writes.set(s.a.id, n);
+  }
+  firstRender = false;
   els = sats.map((s) => ({
     id: s.a.id,
     ring: s.ring,
     angle: angles.get(s.a.id),
     moving: s.running && !s.waiting,
+    waiting: s.waiting,
     len: Math.min(1.3, 0.35 + 0.25 * s.files.length),
     btn: root.querySelector(`[data-sat="${s.a.id}"]`),
     arc: root.querySelector(`[data-arc="${s.a.id}"]`),
   }));
-  els.forEach(place);
-  if (els.some((e) => e.moving)) startLoop();
+  els.forEach((e) => place(e, now));
+  if (els.length) startLoop();
 }

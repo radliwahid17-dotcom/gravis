@@ -3,7 +3,7 @@
 const VERT = `attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}`;
 const FRAG = `
 precision highp float;
-uniform vec2 uRes; uniform float uT; uniform vec2 uC; uniform float uR; uniform float uLive;
+uniform vec2 uRes; uniform float uT; uniform vec2 uC; uniform float uR; uniform float uLive; uniform float uFlare;
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -24,7 +24,7 @@ void main(){
     float ang=atan(d.y,d.x);
     float ray=fbm3(vec3(cos(ang)*2.6,sin(ang)*2.6,uT*.12+r*.6));
     float o=max(r-1.,0.);
-    float glow=exp(-o*2.6)*(.45+.75*ray)*(.85+.25*uLive);
+    float glow=exp(-o*(2.6-uFlare*.9))*(.45+.75*ray)*(.85+.25*uLive+.9*uFlare);
     col+=vec3(1.,.5,.14)*glow*.6+vec3(1.,.78,.45)*exp(-o*16.)*.7;
   }
   if(r<1.){
@@ -35,7 +35,7 @@ void main(){
     float t=clamp(gran*.75+cells*.55-.12,0.,1.);
     vec3 c=mix(vec3(.55,.16,.02),vec3(1.,.55,.13),smoothstep(.2,.55,t));
     c=mix(c,vec3(1.,.92,.68),smoothstep(.55,.82,t));
-    c*=.35+.85*pow(z,.5);
+    c*=(.35+.85*pow(z,.5))*(1.+.35*uFlare);
     c+=vec3(1.,.6,.2)*pow(1.-z,3.)*.35;
     float e=smoothstep(1.,1.-2.2/uR,r);
     col=mix(col,c,e);
@@ -68,10 +68,12 @@ export function createSky(canvas) {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const u = (n) => gl.getUniformLocation(prog, n);
-  const U = { res: u('uRes'), t: u('uT'), c: u('uC'), r: u('uR'), live: u('uLive') };
+  const U = { res: u('uRes'), t: u('uT'), c: u('uC'), r: u('uR'), live: u('uLive'), flare: u('uFlare') };
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let live = 0;
+  let flare = 0;
+  let lastT = 0;
   let raf = 0;
   let lastDraw = 0;
   const t0 = performance.now();
@@ -96,7 +98,11 @@ export function createSky(canvas) {
     gl.uniform1f(U.t, reduced.matches ? 12 : (now - t0) / 1000);
     gl.uniform2f(U.c, w / 2, h / 2);
     gl.uniform1f(U.r, Math.min(w, h) * 0.085);
+    const dt = lastT ? (now - lastT) / 1000 : 0;
+    lastT = now;
+    flare = Math.max(0, flare - dt * 1.6);
     gl.uniform1f(U.live, live);
+    gl.uniform1f(U.flare, flare);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -122,6 +128,10 @@ export function createSky(canvas) {
   kick();
 
   return {
+    flare() {
+      flare = Math.min(1, flare + 0.8);
+      kick();
+    },
     setLive(v) {
       live = v ? 1 : 0;
       kick();
